@@ -2,13 +2,17 @@
 
 **Pick up the next coding session where the last one left off.** Knowledge Brain keeps decisions, review notes and file references on your machine. Codex and other MCP clients can look them up across sessions.
 
-[中文](README.md) · [v4.1.0 downloads](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.0) · [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[中文](README.md) · [v4.1.1 downloads](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.1) · [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-## Import your knowledge after cloning
+## Import your project knowledge
 
-On Ubuntu 24.04 x86_64 or Ubuntu in WSL2, run these commands in the **Knowledge Brain checkout**. Set `KB_ROOT` to **your own project**, where you use Codex. The engine manages a private PostgreSQL instance and keeps its data under `local/main` in the checkout. No separate database account is required.
+On Ubuntu 24.04 x86_64 or Ubuntu in WSL2, run these commands in the **Knowledge Brain installation directory**. Set `KB_ROOT` to **your own project**, where you use Codex. The engine manages a private PostgreSQL instance and keeps its data under `local/main` in that directory. No separate database account is required.
 
-**1. Update and start the engine.** Use the `main` branch and check the [Ubuntu requirements](#choose-your-client). If the previous instance is running, run `./full stop` when it is safe to interrupt clients so the next start loads the new code.
+**1. Update and start the engine.** Choose your installation method.
+
+- **Windows** users can use the [desktop interface](#windows-desktop). If you have v4.1.0, [upgrade the WSL engine](#upgrade-an-existing-installation) as well.
+- **Ubuntu tarball** users can follow the [setup instructions](#run-the-ubuntu-demo) or [upgrade v4.1.0](#upgrade-an-existing-installation). Run `./full start` from the installation directory, then jump to step 2.
+- **Git** users should run the commands below on `main` after checking the [Ubuntu requirements](#choose-your-client). If the previous instance is running, run `./full stop` when it is safe to interrupt clients.
 
 ```bash
 git pull --ff-only &&
@@ -36,7 +40,7 @@ export KB_ROOT="$HOME/src/my-app"
 printf '%s\n' '{"query":"message queue"}' | ./full search
 ```
 
-Candidates are immediately searchable. Repeated imports skip unchanged records. Only matching user statements are extracted. Filters can miss private data. See the [source and privacy rules](docs/guide.zh-CN.md#初始化本地知识). The published v4.1.0 downloads predate this feature.
+Candidates are immediately searchable. Repeated imports skip unchanged records. Only matching user statements are extracted. Filters can miss private data. See the [source and privacy rules](docs/guide.zh-CN.md#初始化本地知识).
 
 ## The new design passed testing. Is it live?
 
@@ -62,11 +66,26 @@ That gives you a concrete test before changing the code. **If the service goes o
 
 | Download | Requirements |
 | --- | --- |
-| [Ubuntu engine and CLI](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0-ubuntu-x86_64.tar.gz) | Ubuntu 24.04 x86_64, Python 3.12 with venv and pip, curl, flock, APT package indexes, PostgreSQL system libraries and a working systemd user session |
-| [Windows desktop](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0-windows-x64.zip) | Windows x64, .NET Framework 4.8 and the Ubuntu environment above in WSL2. The WPF interface is in Chinese. |
+| [Ubuntu engine and CLI](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz) | Ubuntu 24.04 x86_64, Python 3.12 with venv and pip, curl, flock, APT package indexes, PostgreSQL system libraries and a working systemd user session |
+| [Windows desktop](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/knowledge-brain-4.1.1-windows-x64.zip) | Windows x64, .NET Framework 4.8 and the Ubuntu environment above in WSL2. The WPF interface is in Chinese. |
 | [MCPB connector](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0.mcpb) | An MCPB-capable client on Linux, a running engine under the same user and a registered project |
 
-Verify your download against [SHA256SUMS](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/SHA256SUMS). The Windows executable is unsigned. Both clients use the same engine. Point them at the same WSL installation to share project data.
+Verify the two installers against [SHA256SUMS](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/SHA256SUMS). The Windows executable is unsigned. Both clients use the same engine. Point them at the same WSL installation to share project data. The existing v4.1.0 MCPB connector remains compatible. Use its [original checksums](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/SHA256SUMS).
+
+## Upgrade an existing installation
+
+Pause writes, run `./full backup` in the original installation directory while the engine is running, check that `verified` is true and keep a separate safe copy. Git users should use the Git steps above.
+
+For an **unmodified v4.1.0 package installation only**, download and verify the Ubuntu archive above. Run the following from the original engine directory, inside the original WSL distribution on Windows. Adjust the download path. This replaces program files and preserves `local/`. Do not apply these steps to 4.0.
+
+```bash
+pkg="$HOME/Downloads/knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz"
+test -f "$pkg" && ./full stop &&
+tar -xzf "$pkg" --no-same-owner -C . &&
+./full setup && ./full start && ./full status
+```
+
+Verify your project and record counts. On Windows, unpack the new ZIP and connect the new EXE to the upgraded WSL directory. The desktop installer leaves an existing engine in place.
 
 ## Run the Ubuntu demo
 
@@ -74,7 +93,7 @@ Use a regular user and a fresh directory on a Linux filesystem. Keep the absolut
 
 ```bash
 mkdir -m 700 "$HOME/knowledge-brain-4.1" &&
-tar -xzf knowledge-brain-4.1.0-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.1" &&
+tar -xzf knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.1" &&
 cd "$HOME/knowledge-brain-4.1" &&
 ./full setup &&
 ./full demo
@@ -90,7 +109,7 @@ Run `wsl -l -v` to check the distribution name and WSL version. Follow [Microsof
 
 Register a project using **登记项目**. The default `@example` means the engine’s `examples` directory. You can enter a Linux project root such as `/mnt/c/src/project`. Use **记录知识** to save a draft and **搜索知识** to search and inspect evidence. Advanced operations use the CLI in the same WSL directory. See the [Windows notes](windows/README.md).
 
-In a matching desktop and engine build from this checkout, select **初始化本地知识** to choose regular Markdown, project archives or Codex history. Only regular Markdown is selected by default. Use **预览导入范围** to preview, then **确认导入** to import.
+With the v4.1.1 desktop and engine, select **初始化本地知识** to choose regular Markdown, project archives or Codex history. Only regular Markdown is selected by default. Use **预览导入范围** to preview, then **确认导入** to import.
 
 ## Record a decision and use it from MCP
 

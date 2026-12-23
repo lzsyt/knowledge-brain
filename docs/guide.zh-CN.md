@@ -6,6 +6,22 @@
 
 用独立目录启动 4.1，旧实例可继续运行。4.1 的审阅历史新增退役和来源更新，启动脚本只初始化新库，不对旧库执行架构迁移。不要将 4.0 的数据目录直接挂给 4.1。需要迁移时，先保留旧实例并在独立目录验证下文的单项目交换流程。登记目录只建立项目边界，不导入旧资料，也不会切换主力助手。
 
+## 升级已有安装
+
+从 v4.1.0 升级时，在原引擎目录中操作。Windows 用户请在原 WSL 发行版中执行。先暂停其他客户端的写入，在旧引擎运行时执行 `./full backup`，确认返回的 `verified` 为 `true`，将备份文件另存到安全位置。停机会中断连接，请选好操作时间。
+
+- Git 克隆用户请按[首页](../README.md)的 Git 步骤更新。不要在克隆目录解压发行包。
+- **仅适用于未自行改动的 v4.1.0 安装包**，包括桌面端安装的引擎。下载 [Ubuntu 引擎包](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz)，核对 [SHA256SUMS](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/SHA256SUMS)，把下面的下载路径改为实际位置。解包会替换程序文件，保留 `local/` 数据和项目登记。自定义过程序的用户请勿直接覆盖。4.0 不适用。
+
+```bash
+pkg="$HOME/Downloads/knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz"
+test -f "$pkg" && ./full stop &&
+tar -xzf "$pkg" --no-same-owner -C . &&
+./full setup && ./full start && ./full status
+```
+
+确认引擎就绪后，核对项目和记录数量，再[初始化本地知识](#初始化本地知识)。Windows 用户还需解压新版 ZIP，打开新版 `KnowledgeBrain.exe`，填入原发行版和引擎目录，点击「检查状态」。仅替换 EXE 不会升级 WSL 中已安装的引擎，「安装引擎」也不会覆盖旧安装。
+
 ## 先跑一次演示
 
 验证环境为 Ubuntu 24.04 x86_64、Python 3.12、venv、pip、curl、可用的 APT 软件源清单、systemd 用户服务、flock 和 PostgreSQL 所需系统运行库。WSL 需要启用 systemd。选择普通用户独占的空目录，使用 Linux 文件系统，绝对路径只含英文字母、数字、下划线、点、短横线和斜杠，建议不超过 75 字节。
@@ -46,7 +62,7 @@ export KB_ROOT=/absolute/path/to/your/repo
 
 ## 初始化本地知识
 
-当前源码支持将已有资料导入已登记的项目。已发布的 v4.1.0 下载包尚未包含此功能。登记、启动和连接 MCP 都不会触发导入。一个项目有多个根目录时，按上节设置目标 `KB_ROOT`，每次处理一个根。
+从 v4.1.1 起，Windows 和 Ubuntu 安装包都支持将已有资料导入已登记的项目。登记、启动和连接 MCP 都不会触发导入。一个项目有多个根目录时，按上节设置目标 `KB_ROOT`，每次处理一个根。
 
 ### 在终端预览并导入
 

@@ -2,13 +2,17 @@
 
 **换个会话，不必从头讲项目背景。** 知识大脑把项目里的技术决策、变更理由和文件依据留在本地，供 Codex 和其他 MCP 客户端查阅。
 
-[English](README.en.md) · [下载 v4.1.0](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.0) · [MCP 官方目录](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [操作手册](docs/guide.zh-CN.md) · [MCP 接入](#接入-mcp) · [致谢与第三方许可](#致谢与第三方许可)
+[English](README.en.md) · [下载 v4.1.1](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.1) · [MCP 官方目录](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [操作手册](docs/guide.zh-CN.md) · [MCP 接入](#接入-mcp) · [致谢与第三方许可](#致谢与第三方许可)
 
-## 已经 clone 了仓库，怎么导入自己的知识？
+## 如何导入自己的知识？
 
-在 Ubuntu 24.04 x86_64 或 WSL2 Ubuntu 中操作。命令在 **知识大脑的克隆目录** 运行，`KB_ROOT` 指向**你平时用 Codex 开发的项目**。引擎会在本机创建和管理 PostgreSQL，资料保存在克隆目录的 `local/main`。无需手动建库或配置数据库账号。
+在 Ubuntu 24.04 x86_64 或 WSL2 Ubuntu 中操作。命令在**知识大脑安装目录**运行，`KB_ROOT` 指向**你平时用 Codex 开发的项目**。引擎会在本机创建和管理 PostgreSQL，资料保存在安装目录的 `local/main`。无需手动建库或配置数据库账号。
 
-**1. 更新并启动引擎。** 进入 `knowledge-brain` 的 `main` 分支目录。首次使用请先确认[安装条件](docs/guide.zh-CN.md#先跑一次演示)。如果原实例正在运行，先在方便中断服务时执行 `./full stop`，让下次启动加载新代码。
+**1. 更新并启动引擎。** 请按安装方式选择。
+
+- **Windows 桌面版**可直接用[图形界面](windows/README.md)。已安装 v4.1.0 的用户还需要[升级 WSL 引擎](docs/guide.zh-CN.md#升级已有安装)。
+- **Ubuntu 压缩包**首次使用请[解包并安装](#ubuntu)，然后在安装目录运行 `./full start`，跳到第 2 步。已有 v4.1.0 请先[升级](docs/guide.zh-CN.md#升级已有安装)。
+- **Git 克隆**请在 `knowledge-brain` 的 `main` 分支目录执行下面的命令。首次使用请先确认[安装条件](docs/guide.zh-CN.md#先跑一次演示)。如果原实例正在运行，先在方便中断服务时执行 `./full stop`。
 
 ```bash
 git pull --ff-only &&
@@ -36,7 +40,7 @@ export KB_ROOT="$HOME/src/my-app"
 printf '%s\n' '{"query":"消息队列"}' | ./full search
 ```
 
-新记录可立即检索，重复导入会跳过相同内容。聊天只提取符合规则的用户原句，过滤可能遗漏敏感信息。详见[来源、非交互导入和隐私边界](docs/guide.zh-CN.md#初始化本地知识)。已发布的 v4.1.0 下载包不含此功能。
+新记录可立即检索，重复导入会跳过相同内容。聊天只提取符合规则的用户原句，过滤可能遗漏敏感信息。详见[来源、非交互导入和隐私边界](docs/guide.zh-CN.md#初始化本地知识)。
 
 ## 新方案测过了，线上就一定在用吗？
 
@@ -62,11 +66,11 @@ printf '%s\n' '{"query":"消息队列"}' | ./full search
 
 | 下载 | 适合谁 | 运行要求 |
 | --- | --- | --- |
-| [Ubuntu 版](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0-ubuntu-x86_64.tar.gz) | 习惯终端、脚本和 Codex 的开发者 | Ubuntu 24.04 x86_64，Python 3.12，systemd 用户服务 |
-| [Windows 桌面版](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0-windows-x64.zip) | 希望通过中文界面管理本地知识的用户 | Windows x64，.NET Framework 4.8，WSL2 中的 Ubuntu 24.04 及上述依赖 |
+| [Ubuntu 版](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz) | 习惯终端、脚本和 Codex 的开发者 | Ubuntu 24.04 x86_64，Python 3.12，systemd 用户服务 |
+| [Windows 桌面版](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/knowledge-brain-4.1.1-windows-x64.zip) | 希望通过中文界面管理本地知识的用户 | Windows x64，.NET Framework 4.8，WSL2 中的 Ubuntu 24.04 及上述依赖 |
 | [MCP 连接包](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0.mcpb) | 已运行引擎，希望在支持 MCPB 的 Linux 客户端中连接项目 | 同一 Linux 用户、同一发行版，已启动并登记项目 |
 
-两个版本使用同一套 VFull 4.1 引擎。桌面端指向同一 WSL 安装目录时，终端和桌面端共享同一份项目数据。Windows 程序未做代码签名，下载后请先核对 [SHA-256 清单](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/SHA256SUMS)。
+两个版本使用同一套 VFull 4.1.1 引擎。桌面端指向同一 WSL 安装目录时，终端和桌面端共享同一份项目数据。Windows 程序未做代码签名，下载后请先核对 [SHA-256 清单](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/SHA256SUMS)。MCP 连接包沿用 [v4.1.0 及其校验值](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/SHA256SUMS)，已安装的用户可继续使用。
 
 ## 跑一遍决策回溯演示
 
@@ -78,7 +82,7 @@ printf '%s\n' '{"query":"消息队列"}' | ./full search
 
 ```bash
 mkdir -m 700 "$HOME/knowledge-brain-4.1" &&
-tar -xzf knowledge-brain-4.1.0-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.1" &&
+tar -xzf knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.1" &&
 cd "$HOME/knowledge-brain-4.1" &&
 ./full setup &&
 ./full demo
@@ -97,7 +101,7 @@ cd "$HOME/knowledge-brain-4.1" &&
 
 桌面界面使用中文。知识审阅、导入导出、备份和完整回归可在相同目录下通过 Ubuntu 命令行完成。[Windows 构建与故障排查](windows/README.md)
 
-使用当前源码构建的 Windows 桌面端和配套引擎时，可以在左侧登记自己的 WSL 项目目录，打开「初始化本地知识」，选择普通文档、项目归档或 Codex 历史。点击「预览导入范围」，核对后点「确认导入」。默认只选普通文档。[桌面使用说明](windows/README.md)
+使用 v4.1.1 桌面端和配套引擎时，可以在左侧登记自己的 WSL 项目目录，打开「初始化本地知识」，选择普通文档、项目归档或 Codex 历史。点击「预览导入范围」，核对后点「确认导入」。默认只选普通文档。[桌面使用说明](windows/README.md)
 
 ## 把第一条知识交给助手
 

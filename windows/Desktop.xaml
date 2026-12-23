@@ -159,7 +159,7 @@
                             </Canvas>
                             <StackPanel Margin="11,0,0,0">
                                 <TextBlock Text="知识大脑" FontSize="20" FontWeight="Bold"/>
-                                <TextBlock Text="VFull 4.1.0" FontFamily="Segoe UI" FontSize="12"
+                                <TextBlock Text="VFull 4.1.1" FontFamily="Segoe UI" FontSize="12"
                                            Foreground="{StaticResource Muted}"/>
                             </StackPanel>
                         </StackPanel>
