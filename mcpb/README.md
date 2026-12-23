@@ -1,11 +1,11 @@
 # Knowledge Brain MCP bundle
 
-Connect an MCPB client to a running [Knowledge Brain Full 4.1.0](https://github.com/lzsyt/knowledge-brain/tree/v4.1.0) installation. Use Ubuntu 24.04 x86_64 with Python 3.12. Under WSL, run the client and Full inside the same Linux distribution as the same non-root user.
+Connect an MCPB client to a running [Knowledge Brain Full 4.2.0](../README.en.md) installation. Use Ubuntu 24.04 x86_64 with Python 3.12. Under WSL, run the client and Full inside the same Linux distribution as the same non-root user.
 
 ## Connect a project
 
 1. Install Full separately. In its installation directory, run `./full status` and confirm that the main instance is ready. Register the project in Full before connecting.
-2. Install `knowledge-brain-4.1.0.mcpb` from the [release](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.0) in a client that supports local Python MCP bundles.
+2. Install `knowledge-brain-4.2.0.mcpb` built from the same source as your engine in a client that supports local Python MCP bundles.
 3. Set the three required values in that client. Use real absolute Linux directories without symlinks.
 
 | Setting | Example | Meaning |
@@ -16,7 +16,7 @@ Connect an MCPB client to a running [Knowledge Brain Full 4.1.0](https://github.
 
 The client launches the equivalent of `./full mcp demo-app /home/alex/src/demo`. Check that it lists `search`, `read` and `history`. Run a search for a known topic to verify the project binding. Configure a separate connection for each project.
 
-The launcher checks the installed entry files against the release digests and uses the existing main instance. Choose an installation you trust, including its Python environment. It performs no downloads, installation or project registration. Your MCP client receives the returned project data and may share it with its model provider. Only connect a client you trust with that project.
+The launcher checks the installed entry files against the bundled digests and uses the existing main instance. Choose an installation you trust, including its Python environment. It performs no downloads, installation or project registration. Your MCP client receives the returned project data and may share it with its model provider. Only connect a client you trust with that project.
 
 ## Rebuild and verify
 

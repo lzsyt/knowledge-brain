@@ -102,6 +102,42 @@ def declined(prompt):
     return bool(_OPT_OUT.search("".join(prompt.split())) or _OPT_OUT_EN.search(prompt))
 
 
+def capture_declined(text):
+    """新旧采集入口使用同一拒绝规则，处理跨行、全角字符和英语弯引号。"""
+    text = unicodedata.normalize("NFKC", text).replace("’", "'")
+    if re.search(r"(?:(?:不要|不许|不准|别|禁止|勿|无需|不必|不用|不想|不希望|停止|取消|关闭|跳过)"
+                 r".{0,16}|不(?:再|予|做|进行|允许)?)"
+                 r"(?:采集|收集|收录|归档|存档|记录|保存|存储|记住|留存|入库|提炼|记忆)",
+                 "".join(text.split())):
+        return True
+    return bool(re.search(
+        r"\b(?:do not|don't|never|stop|no|avoid|skip|without)\b.{0,32}"
+        r"\b(?:archiv|collect|logging|log\b|captur|sav|record|retain|remember|memor|stor(?:e|ing|age))",
+        " ".join(text.split()), re.I))
+
+
+def automatic_binding(roots, cwd):
+    """自动入口不能越过未登记的独立 Git 仓。目录和工作树的 .git 文件都算边界。"""
+    match = binding(roots, cwd)
+    if not match or not Path(cwd).is_dir():
+        return None
+    here = Path(cwd)
+    try:
+        # 盘符挂载可能有大小写别名，按实际目录身份终止，不能只比较路径文本。
+        while not here.samefile(match[1]):
+            if here == here.parent:
+                return None
+            try:
+                (here / ".git").lstat()
+            except FileNotFoundError:
+                here = here.parent
+                continue
+            return None
+    except OSError:
+        return None
+    return match
+
+
 def _worth_checking(prompt):
     """项目内的长自然表达也能进入检索，由知识库实际相似度决定是否提示。"""
     if declined(prompt) or _GENERAL.search(prompt):
@@ -127,20 +163,11 @@ def _scope(cwd):
     if not isinstance(cwd, str) or not 0 < len(cwd) <= 4096 or not Path(cwd).is_absolute():
         return None
     roots = catalog(config, cwd=cwd) if config else {project: [root]}
-    match = binding(roots, cwd)
-    if not match or not Path(cwd).is_dir():
+    match = automatic_binding(roots, cwd)
+    if not match:
         return None
     if project and match != (project, str(Path(root))):
         return None
-    if not config:
-        # 无清单时不能仅凭父目录假定其他 Git 仓库的归属。服务端还会核对全部登记。
-        base, here = Path(match[1]), Path(cwd)
-        if not here.is_relative_to(base):
-            return None
-        while here != base:
-            if os.path.lexists(here / ".git"):
-                return None
-            here = here.parent
     return match
 
 
@@ -173,17 +200,28 @@ def _context(hits, project):
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
 
 
+def recall_query(raw):
+    """折叠多行问题的空白，逐行排除命令和敏感内容，再对整个问题进行意图判断。"""
+    if not isinstance(raw, str) or not 4 <= len(raw) <= 2048 or sensitive(raw):
+        return None
+    lines = unicodedata.normalize("NFKC", raw).splitlines()
+    if any(_SKIP.search(line.strip()) for line in lines):
+        return None
+    prompt = " ".join(raw.split())
+    prompt = unicodedata.normalize("NFKC", prompt)
+    if (not 4 <= len(prompt) <= 300 or not prompt.isprintable() or sensitive(prompt)
+            or _SKIP.search(prompt) or not _worth_checking(prompt)):
+        return None
+    return prompt
+
+
 def _resolve(event):
     """验证输入事件、可信项目范围和提问意图，无法确认时不触发检索。"""
     if (not isinstance(event, dict) or event.get("role", "user") != "user"
             or event.get("hook_event_name", "UserPromptSubmit") != "UserPromptSubmit"):
         return {}
-    raw = event.get("prompt")
-    if not isinstance(raw, str) or not 4 <= len(raw) <= 300 or not raw.isprintable():
-        return {}
-    prompt = unicodedata.normalize("NFKC", raw).strip()
-    if (not 4 <= len(prompt) <= 300 or sensitive(prompt) or _SKIP.search(prompt)
-            or not _worth_checking(prompt)):
+    prompt = recall_query(event.get("prompt"))
+    if not prompt:
         return {}
     cwd = event.get("cwd")
     match = _scope(cwd)

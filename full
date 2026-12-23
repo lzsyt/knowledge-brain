@@ -14,6 +14,8 @@ case "$op" in
      bash tools/launch.sh start > /dev/null
      python -m tests.demo ;;
   learn) exec python -m kb.learn ;;
+  auto) exec python -m kb.automatic "$@" ;;
+  event) exec python -m kb.event "$@" ;;
   pg|start|stop) exec bash tools/launch.sh "$op" ;;
   status) exec python -m kb.client ;;
   mcp) [[ $# == 0 || $# == 2 ]] || exit 64; if [[ $# == 2 ]]; then export KB_PROJECT="$1" KB_ROOT="$2"; fi; exec python -m kb.mcp ;;
@@ -22,6 +24,6 @@ case "$op" in
   qa) [[ "$VFULL_PROFILE" = qa ]] || exit 64; exec python -m "$@" ;;
   register|remember|capture|ingest|search|read|review|history|pending|audit|reindex|catalog|import|export)
      exec python -m kb.cli "$op" "$@" ;;
-  *) echo "./full setup | start | status | stop | catalog FILE | mcp PROJECT ROOT | hook | learn | backup | demo | check"
+  *) echo "./full setup | start | status | stop | catalog FILE | mcp PROJECT ROOT | hook | learn | auto | backup | demo | check"
      echo "./full register|remember|capture|ingest|search|read|review|history|pending|audit|reindex|import|export --project ID --root PATH [--file FILE]" ;;
 esac

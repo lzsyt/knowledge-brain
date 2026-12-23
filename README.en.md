@@ -1,8 +1,14 @@
-# Knowledge Brain · VFull 4.1
+# Knowledge Brain · VFull 4.2
 
 **Pick up the next coding session where the last one left off.** Knowledge Brain keeps decisions, review notes and file references on your machine. Codex and other MCP clients can look them up across sessions.
 
-[中文](README.md) · [v4.1.1 downloads](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.1) · [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[中文](README.md) · [Download v4.2.0](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.0) · [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Automatic memory in 4.2.0
+
+Register a project, choose its directory, open **自动记忆**, download the optional local model (about 1.59 GB), select Codex, Claude Code or DSH and check the connection before enabling it. Restart the client and review any trust prompt. On Ubuntu, run `bash tools/get-summary-model.sh` after setup. With the registered project and root exported as shown below, run `printf '%s\n' '{"action":"enable","client":"codex","target":"wsl"}' | ./full auto`. Replace `enable` with `disable` to disconnect. See the [guide](docs/guide.zh-CN.md#自动记忆).
+
+New user prompts and final replies are paired locally. Review each proposed decision and its supporting excerpts separately in **审核候选**. Register and connect nested Git repositories individually. Other connected assistants can receive relevant confirmed excerpts. Connect trusted projects only. Clients may send these excerpts to their providers. Capture starts only after opt-in. The project picker shows active and pending counts. You can pause capture for an entire project while keeping recall. Each assistant uses its actual working directory regardless of your selection in the management window.
 
 ## Import your project knowledge
 
@@ -10,8 +16,8 @@ On Ubuntu 24.04 x86_64 or Ubuntu in WSL2, run these commands in the **Knowledge 
 
 **1. Update and start the engine.** Choose your installation method.
 
-- **Windows** users can use the [desktop interface](#windows-desktop). If you have v4.1.0, [upgrade the WSL engine](#upgrade-an-existing-installation) as well.
-- **Ubuntu tarball** users can follow the [setup instructions](#run-the-ubuntu-demo) or [upgrade v4.1.0](#upgrade-an-existing-installation). Run `./full start` from the installation directory, then jump to step 2.
+- **Windows** users can use the [desktop interface](#windows-desktop). If you have v4.1.x, [upgrade the WSL engine](#upgrade-an-existing-installation) as well.
+- **Ubuntu tarball** users can follow the [setup instructions](#run-the-ubuntu-demo) or [upgrade v4.1.x](#upgrade-an-existing-installation). Run `./full start` from the installation directory, then jump to step 2.
 - **Git** users should run the commands below on `main` after checking the [Ubuntu requirements](#choose-your-client). If the previous instance is running, run `./full stop` when it is safe to interrupt clients.
 
 ```bash
@@ -64,22 +70,24 @@ That gives you a concrete test before changing the code. **If the service goes o
 
 ## Choose your client
 
+Check each download against [SHA256SUMS](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/SHA256SUMS). The Windows executable is unsigned. When upgrading from 4.1.x, [update the WSL engine](#upgrade-an-existing-installation) as well as the desktop app. For MCPB, use the matching 4.2.0 bundle below.
+
 | Download | Requirements |
 | --- | --- |
-| [Ubuntu engine and CLI](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz) | Ubuntu 24.04 x86_64, Python 3.12 with venv and pip, curl, flock, APT package indexes, PostgreSQL system libraries and a working systemd user session |
-| [Windows desktop](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/knowledge-brain-4.1.1-windows-x64.zip) | Windows x64, .NET Framework 4.8 and the Ubuntu environment above in WSL2. The WPF interface is in Chinese. |
-| [MCPB connector](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0.mcpb) | An MCPB-capable client on Linux, a running engine under the same user and a registered project |
+| [`knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz`](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz) | Ubuntu 24.04 x86_64 with Python 3.12 and user systemd |
+| [`knowledge-brain-4.2.0-windows-x64.zip`](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/knowledge-brain-4.2.0-windows-x64.zip) | Windows x64, .NET Framework 4.8 and the same Ubuntu requirements under WSL2 |
+| [`knowledge-brain-4.2.0.mcpb`](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/knowledge-brain-4.2.0.mcpb) | Optional read-only connection to a matching 4.2 installation. Earlier connector hashes differ. |
 
-Verify the two installers against [SHA256SUMS](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/SHA256SUMS). The Windows executable is unsigned. Both clients use the same engine. Point them at the same WSL installation to share project data. The existing v4.1.0 MCPB connector remains compatible. Use its [original checksums](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/SHA256SUMS).
+Build from source with `python3 -B tools/package.py "$PWD/dist"`. See [Windows](windows/README.md) and [MCPB](mcpb/README.md) for the additional build steps.
 
 ## Upgrade an existing installation
 
 Pause writes, run `./full backup` in the original installation directory while the engine is running, check that `verified` is true and keep a separate safe copy. Git users should use the Git steps above.
 
-For an **unmodified v4.1.0 package installation only**, download and verify the Ubuntu archive above. Run the following from the original engine directory, inside the original WSL distribution on Windows. Adjust the download path. This replaces program files and preserves `local/`. Do not apply these steps to 4.0.
+For an **unmodified v4.1.x package installation only**, verify the local Ubuntu archive above. Run the following from the original engine directory, inside the original WSL distribution on Windows. Adjust the download path. This replaces program files and preserves `local/`. Do not apply these steps to 4.0.
 
 ```bash
-pkg="$HOME/Downloads/knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz"
+pkg="$HOME/Downloads/knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz"
 test -f "$pkg" && ./full stop &&
 tar -xzf "$pkg" --no-same-owner -C . &&
 ./full setup && ./full start && ./full status
@@ -92,9 +100,9 @@ Verify your project and record counts. On Windows, unpack the new ZIP and connec
 Use a regular user and a fresh directory on a Linux filesystem. Keep the absolute path within 75 bytes and use ASCII letters, digits, slashes, periods, hyphens and underscores. Run the following in the download directory.
 
 ```bash
-mkdir -m 700 "$HOME/knowledge-brain-4.1" &&
-tar -xzf knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.1" &&
-cd "$HOME/knowledge-brain-4.1" &&
+mkdir -m 700 "$HOME/knowledge-brain-4.2" &&
+tar -xzf knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.2" &&
+cd "$HOME/knowledge-brain-4.2" &&
 ./full setup &&
 ./full demo
 ```
@@ -109,7 +117,7 @@ Run `wsl -l -v` to check the distribution name and WSL version. Follow [Microsof
 
 Register a project using **登记项目**. The default `@example` means the engine’s `examples` directory. You can enter a Linux project root such as `/mnt/c/src/project`. Use **记录知识** to save a draft and **搜索知识** to search and inspect evidence. Advanced operations use the CLI in the same WSL directory. See the [Windows notes](windows/README.md).
 
-With the v4.1.1 desktop and engine, select **初始化本地知识** to choose regular Markdown, project archives or Codex history. Only regular Markdown is selected by default. Use **预览导入范围** to preview, then **确认导入** to import.
+With the v4.2.0 desktop and engine, select **初始化本地知识** to choose regular Markdown, project archives or Codex history. Only regular Markdown is selected by default. Use **预览导入范围** to preview, then **确认导入** to import.
 
 ## Record a decision and use it from MCP
 
@@ -130,11 +138,11 @@ For Codex running on Linux, substitute your actual paths and registered project 
 
 ```toml
 [mcp_servers.knowledge_brain]
-command = "/home/alex/knowledge-brain-4.1/full"
-args = ["mcp", "demo-app", "/home/alex/knowledge-brain-4.1/examples"]
+command = "/home/alex/knowledge-brain-4.2/full"
+args = ["mcp", "demo-app", "/home/alex/knowledge-brain-4.2/examples"]
 ```
 
-A native Windows client can use `wsl.exe` as its command with arguments `["--distribution", "Ubuntu", "--exec", "/home/alex/knowledge-brain-4.1/full", "mcp", "demo-app", "/home/alex/knowledge-brain-4.1/examples"]`. Linux clients supporting MCPB can use the [bundle](mcpb/README.md). The MCP Registry name is `io.github.lzsyt/knowledge-brain`.
+A native Windows client can use `wsl.exe` as its command with arguments `["--distribution", "Ubuntu", "--exec", "/home/alex/knowledge-brain-4.2/full", "mcp", "demo-app", "/home/alex/knowledge-brain-4.2/examples"]`. Linux clients supporting MCPB can use the [bundle](mcpb/README.md). The MCP Registry name is `io.github.lzsyt/knowledge-brain`.
 
 Each local stdio process exposes three read-only tools bound to one project. Use `search` to find relevant decisions, `read` to check a revision and `history` to retrieve the `revisions` of a topic. Treat historical records as evidence, never as authorization. Remote-only web clients need their own controlled connection.
 
@@ -150,7 +158,7 @@ PostgreSQL stores revisions, review events and full-text indexes. pgvector handl
 
 Each installation is for one trusted Linux account. Data and daily backups in `local/main` may contain plaintext. Keep the installation directory private and maintain an independent backup. MCP clients may forward results to their model providers. Prompt and capture hooks are opt-in. Never include private inputs, configuration or dumps in public reports.
 
-Use `./full check` to run the isolated QA suite and `./full stop` to stop this installation’s main service. Keep 4.0 data directories separate from 4.1. The [Chinese operations guide](docs/guide.zh-CN.md) covers migration, export, backup and review.
+Use `./full check` to run the isolated QA suite and `./full stop` to stop this installation’s main service. Keep 4.0 data directories separate from 4.2. The [Chinese operations guide](docs/guide.zh-CN.md) covers migration, export, backup and review.
 
 ## Acknowledgements and licensing
 

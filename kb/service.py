@@ -13,7 +13,7 @@ from time import monotonic
 
 from .api import Brain
 from .client import endpoint
-from . import database, hook, maintenance, model, retrieval, scope
+from . import database, hook, maintenance, model, retrieval
 
 METRICS = Counter()
 MUTEX = threading.Lock()
@@ -49,8 +49,11 @@ def dispatch(op, data):
                   FROM memory_revision
             """).fetchone()
         with MUTEX:
-            return dict(READY, counts=totals, version="4.1", profile=database.PROFILE, pgvector=version,
+            return dict(READY, counts=totals, version="4.2.0", profile=database.PROFILE, pgvector=version,
                         uptime_s=round(monotonic()-BOOT), requests=dict(METRICS), maintenance=maintenance.snapshot())
+    if op == "event":
+        from .conversation import receive
+        return receive(data)
     if op not in ("search", "read", "history", "recall", "learn"):
         raise ValueError
     # 本地套接字也接受自动提示请求，明确拒绝的输入不应进入数据库或模型。
@@ -62,7 +65,7 @@ def dispatch(op, data):
     brain = Brain(project, root, readonly=True)
     if op in ("recall","learn"):
         with brain.db() as conn:
-            if scope.binding(database.roots(conn), data["cwd"]) != (project, root):
+            if hook.automatic_binding(database.roots(conn), data["cwd"]) != (project, root):
                 raise ValueError
         if op == "learn":
             if not isinstance(data["prompt"], str) or len(data["prompt"]) > 4096:
@@ -155,6 +158,8 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     with LocalServer(str(path), Handler) as server:
+        from .conversation import run
+        threading.Thread(target=run, args=(stop,), daemon=True, name="conversation").start()
         threading.Thread(target=maintenance.run, args=(stop,), daemon=True, name="maintenance").start()
         server.timeout = 0.4
         try:

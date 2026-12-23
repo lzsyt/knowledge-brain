@@ -1,9 +1,11 @@
--- VFull 4.1 独立库，单个实例内保存决策、修订、审阅和可重建索引。
+-- VFull 4.2 独立库，单个实例内保存决策、修订、审阅和可重建索引。
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE IF NOT EXISTS kb_project (
     project text PRIMARY KEY
 );
+-- 开关只影响显式接入的客户端。原有 4.1 数据库在升级时补列，登记项目不会触发采集。
+ALTER TABLE kb_project ADD COLUMN IF NOT EXISTS archive_enabled boolean NOT NULL DEFAULT true;
 -- 每个工程可登记多个根，根归属按最深匹配规则解析。
 CREATE TABLE IF NOT EXISTS project_root (
     root text PRIMARY KEY,
@@ -53,4 +55,27 @@ CREATE TABLE IF NOT EXISTS proof_check (
     result text NOT NULL,
     checked_at timestamptz NOT NULL DEFAULT now()
 );
+-- 客户端入口按用户安装。只有主动启用的客户端、平台和登记根组合可接收消息。
+-- 配置变更通过表锁串行处理，重复启用由应用检查。旧安装默认不启用任何目录。
+CREATE TABLE IF NOT EXISTS auto_binding (
+    root text NOT NULL REFERENCES project_root,
+    client text NOT NULL,
+    target text NOT NULL
+);
+-- 仅在本机暂存尚未提炼的轮次。会话和回合只记摘要，提炼、索引和移除队列同事务。
+CREATE TABLE IF NOT EXISTS auto_turn (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    project text NOT NULL REFERENCES kb_project,
+    root text NOT NULL REFERENCES project_root,
+    cwd text NOT NULL,
+    client text NOT NULL,
+    target text NOT NULL,
+    session_hash text NOT NULL,
+    turn_hash text NOT NULL,
+    prompt text NOT NULL,
+    answer text,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    attempts integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS auto_turn_session ON auto_turn(session_hash, id);
 COMMIT;

@@ -12,6 +12,10 @@ The source archive, Windows app with embedded sources and MCPB launcher ship wit
 
 ## 模型与词表 / Models and tokenizers
 
+可选的离线讨论提炼使用 [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct)（上游标注 Apache-2.0）及 [onnx-community 转换与词表](https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct/tree/d54957e3af1be04546436e874a60fe386041b244)。启用者单独下载，程序包不含权重。请查阅上游许可和使用条件。
+
+Optional local summarization downloads the pinned ONNX model and tokenizer separately. The original Qwen model is marked Apache-2.0. Consult the linked sources for the applicable terms.
+
 感谢北京智源人工智能研究院（BAAI）与 [FlagEmbedding](https://github.com/FlagOpen/FlagEmbedding) 团队提供 BGE 系列模型，感谢 Xenova 发布 ONNX 转换版本。三份 BAAI 原模型卡均标注 MIT。下列 Xenova 转换版的模型卡注明了原模型，未另列许可证。本项目不为转换文件另行授权。
 
 We thank the Beijing Academy of Artificial Intelligence (BAAI) and the FlagEmbedding team for BGE, and Xenova for the ONNX conversions. All three BAAI model cards list MIT. The pinned Xenova cards identify their base models and specify no separate license. This project grants no license to those files.

@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "knowledge-brain",
   "display_name": "Knowledge Brain",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "description": "Read project knowledge and history. Requires local Knowledge Brain Full on Ubuntu or WSL.",
-  "long_description": "Connect to one registered project in a running Knowledge Brain Full 4.1.0 installation. Run the MCP client and Full as the same non-root user on Ubuntu 24.04 x86_64, including inside WSL. Only select a trusted installation. This bundle launches the local read-only stdio interface. It does not install Full, start services or register projects.",
+  "long_description": "Connect to one registered project in a running Knowledge Brain Full 4.2.0 installation. Run the MCP client and Full as the same non-root user on Ubuntu 24.04 x86_64, including inside WSL. Only select a trusted installation. This bundle launches the local read-only stdio interface. It does not install Full, start services or register projects.",
   "author": {
     "name": "liu zeshun"
   },
@@ -13,7 +13,7 @@
     "type": "git",
     "url": "https://github.com/lzsyt/knowledge-brain"
   },
-  "documentation": "https://github.com/lzsyt/knowledge-brain/blob/v4.1.0/mcpb/README.md",
+  "documentation": "https://github.com/lzsyt/knowledge-brain/tree/main/mcpb",
   "compatibility": {
     "platforms": ["linux"],
     "runtimes": {

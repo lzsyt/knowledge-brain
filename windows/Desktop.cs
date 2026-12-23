@@ -1,6 +1,7 @@
 // 桌面端只负责用户交互。实例绑定、文件核验和项目边界均由本地引擎执行。
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
@@ -17,11 +18,17 @@ namespace KnowledgeBrain
         private const int PageSize = 8192;
         private readonly Window window;
         private readonly ListBox results;
+        private readonly ListBox pending;
+        private readonly ComboBox projects;
+        private readonly ComboBox roots;
+        private bool updatingProjects;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
         private bool busy;
         private bool draftMoved;
         private Revision detail;
         private string previewDigest;
+        private long? nextAfter;
+        private Revision candidate;
 
         // 与命令行 JSON 使用相同字段名。搜索返回的是命中片段，read 才返回指定修订的正文页。
         private sealed class ServiceInfo
@@ -35,6 +42,51 @@ namespace KnowledgeBrain
             public string mode { get; set; }
             public string degraded { get; set; }
             public Revision[] hits { get; set; }
+        }
+
+        private sealed class AutoStatus
+        {
+            public bool model_ready { get; set; }
+            public bool enabled { get; set; }
+            public bool archive_enabled { get; set; }
+            public string unavailable { get; set; }
+            public bool installed { get; set; }
+            public int queued { get; set; }
+            public int failed { get; set; }
+            public int pending { get; set; }
+            public string message { get; set; }
+        }
+
+        private sealed class PendingPage
+        {
+            public Revision[] items { get; set; }
+            public long? next_after { get; set; }
+        }
+
+        private sealed class ProjectList
+        {
+            public Project[] projects { get; set; }
+            public string example_root { get; set; }
+        }
+
+        private sealed class Project
+        {
+            public string project { get; set; }
+            public string[] roots { get; set; }
+            public long total { get; set; }
+            public long pending { get; set; }
+            public bool enabled { get; set; }
+            public bool connected { get; set; }
+
+            public string Counts
+            {
+                get { return "知识 " + total + "   ·   待审 " + pending; }
+            }
+
+            public string State
+            {
+                get { return "自动归档  " + (!connected ? "未接入" : enabled ? "已开启" : "已关闭"); }
+            }
         }
 
         private sealed class ImportSummary
@@ -59,6 +111,8 @@ namespace KnowledgeBrain
             public string title { get; set; }
             public string body { get; set; }
             public string status { get; set; }
+            public string source { get; set; }
+            public string quote { get; set; }
             public int version { get; set; }
             public int offset { get; set; }
             public int? next_offset { get; set; }
@@ -88,7 +142,13 @@ namespace KnowledgeBrain
         {
             window = view;
             results = Find<ListBox>("ResultsList");
-            foreach (var tab in new[] { "SearchTab", "InitTab", "WriteTab", "ServiceTab" })
+            pending = Find<ListBox>("PendingList");
+            projects = Find<ComboBox>("ProjectList");
+            roots = Find<ComboBox>("RootList");
+            projects.SelectionChanged += ProjectChanged;
+            roots.SelectionChanged += ProjectChanged;
+            Find<Button>("NewProject").Click += delegate { EditProject(); };
+            foreach (var tab in new[] { "SearchTab", "InitTab", "AutoTab", "ReviewTab", "WriteTab", "ServiceTab" })
                 Find<RadioButton>(tab).Checked += Navigate;
             Find<Button>("OpenService").Click += delegate { Find<RadioButton>("ServiceTab").IsChecked = true; };
             Find<Button>("OpenInit").Click += delegate { Find<RadioButton>("InitTab").IsChecked = true; };
@@ -96,8 +156,17 @@ namespace KnowledgeBrain
             Find<CheckBox>("UseArchive").Click += delegate { ResetPreview(); };
             Find<CheckBox>("UseCodex").Click += delegate { ResetPreview(); };
             Find<Button>("OpenWrite").Click += delegate { Find<RadioButton>("WriteTab").IsChecked = true; };
+            Find<Button>("OpenReview").Click += delegate { Find<RadioButton>("ReviewTab").IsChecked = true; };
+            Find<ComboBox>("ClientBox").SelectionChanged += delegate { ResetAuto(); };
+            Find<ComboBox>("TargetBox").SelectionChanged += delegate { ResetAuto(); };
+            pending.SelectionChanged += async delegate
+            {
+                if (!busy && pending.SelectedItem != null) await RunAsync("read-candidate");
+            };
 
             foreach (var name in new[] { "Install", "Start", "Status", "Stop", "Register", "Preview", "Apply",
+                                         "Projects", "Archive", "Legacy",
+                                         "AutoStatus", "Enable", "Disable", "Model", "Pending", "More", "Confirm", "Reject",
                                          "Search", "Remember", "Next", "Prev" })
             {
                 var button = Find<Button>(name + "Button");
@@ -129,21 +198,30 @@ namespace KnowledgeBrain
             return Find<TextBox>(name).Text.Trim();
         }
 
-        /// <summary>只切换本地视图，保留同一项目下正在编辑的内容和搜索结果。</summary>
-        private void Navigate(object sender, RoutedEventArgs args)
+        /// <summary>打开审核页时加载当前项目的待审记录，返回已选记录时保留未提交的原因。</summary>
+        private async void Navigate(object sender, RoutedEventArgs args)
         {
-            foreach (var page in new[] { "Search", "Init", "Write", "Service" })
+            foreach (var page in new[] { "Search", "Init", "Auto", "Review", "Write", "Service" })
                 Find<FrameworkElement>(page + "Page").Visibility =
                     Find<RadioButton>(page + "Tab").IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            if (Find<RadioButton>("ReviewTab").IsChecked == true && candidate == null)
+                await RunAsync("pending");
         }
 
         /// <summary>更换目标时清掉旧项目的查询和正文。草稿不丢弃，保存前要求核对新目标。</summary>
         private void ScopeChanged(object sender, TextChangedEventArgs args)
         {
             ResetPreview();
+            ResetAuto();
+            ResetPending();
             var name = ((TextBox)sender).Name;
+            if (name == "RootBox")
+                Find<ComboBox>("TargetBox").SelectedIndex = WindowsRoot() ? 0 : 1;
             if (name == "DistroBox" || name == "InstallDirBox")
+            {
                 SetService("服务未检查", "Muted", null);
+                DisplayProjects(null);
+            }
             draftMoved = Value("TopicBox") != "" || Value("TitleBox") != "" || Find<TextBox>("BodyBox").Text.Length != 0;
             Find<TextBox>("QueryBox").Clear();
             ResetSearch("在当前项目中查找", "首次使用这个目录，请先登记项目。登记不会自动导入文件。");
@@ -156,6 +234,12 @@ namespace KnowledgeBrain
             results.ItemsSource = null;
             detail = null;
             Find<TextBox>("DetailBody").Clear();
+            foreach (var name in new[] { "DetailTitle", "DetailMeta", "VerificationText", "EvidencePath" })
+            {
+                var label = Find<TextBlock>(name);
+                label.Text = "";
+                label.ToolTip = null;
+            }
             Find<FrameworkElement>("ResultsPanel").Visibility = Visibility.Collapsed;
             Find<TextBlock>("WelcomeTitle").Text = title;
             Find<TextBlock>("WelcomeHint").Text = hint;
@@ -180,7 +264,7 @@ namespace KnowledgeBrain
             Find<TextBlock>("PendingCount").Text = counts == null ? "—" : counts["pending"].ToString();
         }
 
-        /// <summary>仅在需要确认安装、停服或草稿目标改变时弹窗，默认取消。</summary>
+        /// <summary>安装、停服、接入变更或草稿目标改变时展示影响范围，默认取消。</summary>
         private bool Confirm(string title, string text)
         {
             return MessageBox.Show(window, text, title, MessageBoxButton.OKCancel, MessageBoxImage.Question,
@@ -222,6 +306,9 @@ namespace KnowledgeBrain
                         Feedback("正在停止本地服务…");
                         await Request(action);
                         SetService("服务已停止", "Muted", null);
+                        DisplayProjects(null);
+                        ResetAuto();
+                        ResetPending();
                         ResetSearch("本地服务已停止", "重新启动服务后即可搜索已登记的项目。");
                         Feedback("已停止此实例，磁盘上的知识仍然保留。");
                         break;
@@ -230,6 +317,7 @@ namespace KnowledgeBrain
                         Feedback(action == "start" ? "正在启动服务并加载模型…" : "正在检查服务状态…");
                         var info = json.Deserialize<ServiceInfo>(await Request(action));
                         SetService(info.ready ? "服务就绪" : "服务未就绪", info.ready ? "Good" : "Warn", info.counts);
+                        if (info.ready) await RefreshProjectsAsync();
                         if (info.ready && results.Items.Count == 0)
                             ResetSearch("在当前项目中查找", "第一次使用请先登记项目，再从本地资料初始化知识。");
                         Feedback(info.ready ? "服务已就绪。新项目请先在左侧登记。" : "服务尚未就绪，请稍后再检查状态。");
@@ -240,6 +328,15 @@ namespace KnowledgeBrain
                         ResetPreview();
                         ResetSearch("项目已登记", "可从项目文档和 Codex 历史初始化知识，也可以手动记录。");
                         Feedback("已登记项目 " + registration.project + "，可点击“初始化本地知识”预览。", "Good");
+                        await RefreshProjectsAsync();
+                        break;
+                    case "projects":
+                        Feedback("正在读取本机已登记项目…");
+                        await RefreshProjectsAsync(true);
+                        break;
+                    case "archive":
+                    case "legacy":
+                        await ArchiveAsync(target, action == "legacy");
                         break;
                     case "preview":
                     case "apply":
@@ -247,6 +344,32 @@ namespace KnowledgeBrain
                         break;
                     case "remember":
                         await RememberAsync(target);
+                        break;
+                    case "auto-status":
+                    case "enable":
+                    case "disable":
+                        await ConnectionAsync(action == "auto-status" ? "status" : action, target);
+                        break;
+                    case "summary-model":
+                        if (!Confirm("下载本地摘要模型", target + "\n\n" + Find<TextBlock>("ModelHint").Text +
+                            "\n\n下载仅用于本实例，不会启用任何助手。确认下载吗？"))
+                            break;
+                        Feedback("正在下载并校验本地摘要模型，请保持网络连接和窗口开启。");
+                        await Request(action);
+                        ResetAuto();
+                        ShowModel(true);
+                        Feedback("摘要模型已下载，请检查接入状态。", "Good");
+                        break;
+                    case "pending":
+                    case "more":
+                        await PendingAsync(action == "more");
+                        break;
+                    case "read-candidate":
+                        await CandidateAsync();
+                        break;
+                    case "confirm":
+                    case "reject":
+                        await ReviewAsync(action);
                         break;
                     case "search":
                         await SearchAsync();
@@ -275,6 +398,321 @@ namespace KnowledgeBrain
                 Find<Grid>("WorkArea").IsEnabled = true;
                 busy = false;
             }
+        }
+
+        /// <summary>只把 WSL 的本地盘符映射路径作为 Windows 原生助手的默认目标。</summary>
+        private bool WindowsRoot()
+        {
+            return Regex.IsMatch(Value("RootBox"), @"\A/mnt/[a-z](/|$)");
+        }
+
+        /// <summary>只在项目标识和目录均匹配时回选。示例别名仅使用当前引擎返回的真实目录。</summary>
+        private void DisplayProjects(Project[] items, string exampleRoot = null)
+        {
+            updatingProjects = true;
+            try
+            {
+                projects.ItemsSource = items;
+                string root = Value("RootBox");
+                if (root == "@example" && !String.IsNullOrEmpty(exampleRoot)) root = exampleRoot;
+                var match = items == null ? null : Array.Find(items, entry =>
+                    entry.project == Value("ProjectBox") && Array.IndexOf(entry.roots, root) >= 0);
+                if (match != null && Value("RootBox") == "@example")
+                {
+                    // 回显别名不代表用户切换项目，保留当前草稿和操作回执。
+                    var box = Find<TextBox>("RootBox");
+                    box.TextChanged -= ScopeChanged;
+                    box.Text = root;
+                    box.TextChanged += ScopeChanged;
+                }
+                projects.SelectedItem = match;
+                DisplayRoots(match, root);
+            }
+            finally
+            {
+                updatingProjects = false;
+            }
+        }
+
+        /// <summary>整个项目共享开关，单个目录只决定当前读写和客户端接入范围。</summary>
+        private void DisplayRoots(Project entry, string root)
+        {
+            Find<StackPanel>("ProjectControls").Visibility = entry == null ? Visibility.Collapsed : Visibility.Visible;
+            Find<StackPanel>("ProjectEditor").Visibility = entry == null ? Visibility.Visible : Visibility.Collapsed;
+            Find<TextBlock>("ProjectHint").Visibility = entry == null ? Visibility.Visible : Visibility.Collapsed;
+            roots.ItemsSource = entry == null ? null : entry.roots;
+            roots.SelectedItem = root;
+            Find<Border>("LegacyPanel").Visibility = entry != null && !entry.connected ? Visibility.Visible : Visibility.Collapsed;
+            if (entry == null) return;
+            Find<Button>("LegacyButton").Content = entry.enabled ? "暂停旧版采集" : "允许旧版采集";
+            Find<TextBlock>("LegacyState").Text = entry.enabled ? "旧版采集权限  ·  已允许" : "旧版采集权限  ·  已暂停";
+            var button = Find<Button>("ArchiveButton");
+            button.Content = !entry.connected ? "前往接入助手" : entry.enabled ? "关闭自动归档" : "开启自动归档";
+            button.ToolTip = !entry.connected ? "请先在自动记忆页为项目目录接入至少一个助手。" :
+                "影响本项目的全部目录和已接入助手，已确认知识仍可召回。";
+        }
+
+        /// <summary>提交写操作后顺带更新统计。列表刷新失败时保留原操作的成功回执。</summary>
+        private async Task RefreshProjectsAsync(bool explicitRequest = false)
+        {
+            try
+            {
+                var result = await Request("projects", new { action = "projects" });
+                var data = json.Deserialize<ProjectList>(result);
+                var items = data.projects;
+                DisplayProjects(items, data.example_root);
+                if (explicitRequest)
+                    Feedback(items.Length == 0 ? "尚无已登记项目，请先在左侧登记。" :
+                        "已加载 " + items.Length + " 个项目。知识总数包含已确认和待审记录。");
+            }
+            catch
+            {
+                DisplayProjects(null);
+                if (explicitRequest) throw;
+                Feedback(Find<TextBlock>("FeedbackText").Text + " 项目统计未更新，请刷新。", "Warn");
+            }
+        }
+
+        /// <summary>主动切换前先保护未保存内容，同意后清空旧项目草稿，避免误写到新项目。</summary>
+        private bool LeaveProject()
+        {
+            if ((Value("TopicBox") != "" || Value("TitleBox") != "" || Value("BodyBox") != "" || Value("ReasonBox") != "") &&
+                !Confirm("切换项目或目录", "切换将清空未保存的知识草稿和审核原因。确认切换吗？"))
+                return false;
+            // 清除撤销历史，防止在另一项目中按 Ctrl+Z 找回旧项目输入。
+            foreach (var name in new[] { "TopicBox", "TitleBox", "BodyBox", "ReasonBox", "QueryBox" })
+            {
+                var box = Find<TextBox>(name);
+                box.IsUndoEnabled = false;
+                box.Clear();
+                box.IsUndoEnabled = true;
+            }
+            return true;
+        }
+
+        /// <summary>选择项目时默认使用该项目第一个登记目录，选择其他目录时保留项目标识。</summary>
+        private void ProjectChanged(object sender, SelectionChangedEventArgs args)
+        {
+            var entry = (Project)projects.SelectedItem;
+            if (updatingProjects || entry == null || entry.roots.Length == 0) return;
+            var root = sender == projects ? entry.roots[0] : (string)roots.SelectedItem;
+            if (root == null) return;
+            if (!LeaveProject())
+            {
+                DisplayProjects((Project[])projects.ItemsSource);
+                return;
+            }
+            updatingProjects = true;
+            try
+            {
+                Find<TextBox>("ProjectBox").Text = entry.project;
+                Find<TextBox>("RootBox").Text = root;
+                DisplayRoots(entry, root);
+                Feedback("当前项目 " + entry.project + "  ·  " + root);
+            }
+            finally
+            {
+                updatingProjects = false;
+            }
+        }
+
+        /// <summary>返回登记表单，可为同一项目追加目录或输入新的项目标识。</summary>
+        private void EditProject()
+        {
+            if (!LeaveProject()) return;
+            projects.SelectedItem = null;
+            DisplayRoots(null, null);
+            Find<TextBox>("RootBox").Clear();
+            Feedback("为当前项目添加目录，或修改标识登记新项目。");
+        }
+
+        /// <summary>旧版手动钩子与新版助手共用项目开关。未接入新版的用户仍可单独暂停或恢复旧版入口。</summary>
+        private async Task ArchiveAsync(string instance, bool legacy)
+        {
+            var entry = (Project)projects.SelectedItem;
+            if (entry == null || entry.project != Value("ProjectBox") || (string)roots.SelectedItem != Value("RootBox"))
+                return;
+            if (!entry.connected && !legacy)
+            {
+                Find<RadioButton>("AutoTab").IsChecked = true;
+                Feedback("请选择助手检查接入状态。仅使用旧版钩子时，可在本页管理旧版采集权限。");
+                return;
+            }
+            if (legacy && entry.connected) return;
+            string name = (string)Find<Button>(legacy ? "LegacyButton" : "ArchiveButton").Content;
+            string effect = entry.enabled ? "将停止采集与提炼，清除本项目所有目录中未提炼的对话。已有候选和已确认知识保留。" :
+                "已接入的助手将采集新对话，用本地模型提炼待审候选。未安装模型时将在本机排队。";
+            if (legacy)
+                effect = (entry.enabled ? "暂停项目采集，清除未提炼的对话，保留已有候选和知识。" :
+                    "允许已手动配置的 KB_LEARN 钩子提交用户原句。没有旧版钩子就不会采集。") +
+                    "此设置也适用于以后接入的新版助手，不会安装或移除钩子。";
+            if (!Confirm(name, instance + "\n\n" + entry.project + " 的全部 " + entry.roots.Length + " 个目录\n" +
+                effect + "不影响已确认知识的召回及其他项目。\n\n确认" + name + "吗？"))
+                return;
+            Feedback("正在更新项目归档设置…");
+            var response = await Request("auto", new { action = "archive", enabled = !entry.enabled });
+            DisplayProjects(json.Deserialize<ProjectList>(response).projects);
+            ResetAuto();
+            Feedback("项目 " + entry.project + " 已" + name + "。", "Good");
+        }
+
+        /// <summary>接入状态属于当前项目、助手和环境组合。目标变更后须重新核对才能操作。</summary>
+        private void ResetAuto()
+        {
+            Find<TextBlock>("AutoState").Text = "尚未检查接入状态";
+            Find<TextBlock>("AutoDetails").Text = Find<ComboBox>("TargetBox").SelectedIndex == 0 && !WindowsRoot()
+                ? "Windows 原生助手需要 /mnt/c/... 等盘符路径。请选 WSL，或检查并撤销旧接入。"
+                : "检查会读取当前项目与助手配置，不修改设置。";
+            Find<TextBlock>("ModelState").Text = "本地摘要模型";
+            Find<Button>("ModelButton").IsEnabled = true;
+            Find<Button>("EnableButton").IsEnabled = false;
+            Find<Button>("DisableButton").IsEnabled = false;
+        }
+
+        /// <summary>下载与启用接入相互独立，明确提示没有本地模型时的处理方式。</summary>
+        private void ShowModel(bool ready)
+        {
+            Find<TextBlock>("ModelState").Text = ready ? "本地摘要模型已就绪" : "模型未就绪，待处理的对话将继续排队";
+            Find<Button>("ModelButton").IsEnabled = !ready;
+        }
+
+        /// <summary>用户确认后才修改当前助手的用户级配置，项目范围和全局影响分别说明。</summary>
+        private async Task ConnectionAsync(string action, string instance)
+        {
+            var client = (ComboBoxItem)Find<ComboBox>("ClientBox").SelectedItem;
+            var target = (ComboBoxItem)Find<ComboBox>("TargetBox").SelectedItem;
+            string scope = client.Content + "  ·  " + target.Content + "\n" + instance +
+                           "\n" + Value("ProjectBox") + "  ·  " + Value("RootBox");
+            string config = (string)client.Tag == "dsh" ? "插件（.dsh/cordis.patch.yml）" :
+                (string)client.Tag == "codex" ? "钩子（.codex/hooks.json）" : "钩子（.claude/settings.json）";
+            if (action == "enable" && !Confirm("安装并启用自动记忆", scope +
+                "\n\n将为所选助手添加用户级" + config + "，保留原配置。仅接入选定项目目录。" +
+                "项目开启自动归档后，采集新的用户与助手对话，在本机排队并提炼为待审候选。" +
+                "\n\n请仅在可信项目中使用。敏感信息过滤可能遗漏，已确认的相关摘要可随助手上下文发给其模型。" +
+                "\n\n重启助手后，请亲自核对并信任接入项。确认启用吗？"))
+                return;
+            if (action == "disable" && !Confirm("关闭并撤销自动记忆", scope +
+                "\n\n关闭此助手在当前目录的接入，清除对应的未提炼事件，保留候选和已有知识。" +
+                "若这是该助手最后一个接入项目，还将移除知识大脑添加的用户级接入项。其他助手配置保留。确认关闭吗？"))
+                return;
+
+            ResetAuto();
+            Feedback(action == "status" ? "正在检查接入状态…" : "正在更新助手配置…");
+            var request = new { action, client = (string)client.Tag, target = (string)target.Tag };
+            var state = json.Deserialize<AutoStatus>(await Request("auto", request));
+            bool unavailable = !String.IsNullOrEmpty(state.unavailable) || (string)target.Tag == "windows" && !WindowsRoot();
+            string installed = state.installed ? "已安装" : "未安装";
+            string binding = unavailable ? "此目录不可用" : state.enabled ? "此目录已接入" : "此目录未接入";
+            Find<TextBlock>("AutoState").Text = installed + "  ·  " + binding +
+                "     待处理 " + state.queued + "    失败 " + state.failed + "    待审 " + state.pending;
+            Find<TextBlock>("AutoDetails").Text = state.message;
+            Find<Button>("EnableButton").IsEnabled = !unavailable && (!state.enabled || !state.installed);
+            Find<Button>("DisableButton").IsEnabled = state.enabled;
+            ShowModel(state.model_ready);
+            bool warn = unavailable || state.failed > 0 || state.enabled && state.archive_enabled && !state.model_ready;
+            Feedback(state.message, warn ? "Warn" : "Muted");
+            if (action != "status") await RefreshProjectsAsync();
+        }
+
+        /// <summary>选择变化或读取异常时隐藏旧依据，清除审核原因，避免误审其他条目。</summary>
+        private void ResetCandidate(string hint)
+        {
+            candidate = null;
+            Find<FrameworkElement>("ReviewDetail").Visibility = Visibility.Collapsed;
+            Find<TextBlock>("ReviewHint").Text = hint;
+            Find<TextBox>("ReasonBox").Clear();
+            Find<TextBox>("ReviewBody").Clear();
+            Find<TextBox>("ReviewQuote").Clear();
+            Find<TextBlock>("ReviewSource").Text = "";
+            Find<TextBlock>("ReviewTitle").Text = "";
+        }
+
+        /// <summary>清空列表和翻页位置，防止跨实例使用相同的修订号。</summary>
+        private void ResetPending()
+        {
+            pending.Items.Clear();
+            nextAfter = null;
+            Find<Button>("MoreButton").Visibility = Visibility.Collapsed;
+            Find<TextBlock>("PendingTotal").Text = "待审记录";
+            ResetCandidate("刷新待审列表，选择要核对的记录。");
+        }
+
+        /// <summary>按引擎返回的游标加载下一批待审记录，加载更多时保留当前选择。</summary>
+        private async Task PendingAsync(bool more)
+        {
+            if (more && !nextAfter.HasValue) return;
+            if (!more) ResetPending();
+            Feedback("正在读取当前项目的待审记录…");
+            var request = new { action = "pending", after = nextAfter ?? 0 };
+            var page = json.Deserialize<PendingPage>(await Request("auto", request));
+            foreach (var item in page.items)
+                pending.Items.Add(item);
+            nextAfter = page.next_after;
+            Find<Button>("MoreButton").Visibility = nextAfter.HasValue ? Visibility.Visible : Visibility.Collapsed;
+            Find<TextBlock>("PendingTotal").Text = "待审记录  " + pending.Items.Count + (nextAfter.HasValue ? "+" : "");
+            if (candidate == null)
+                ResetCandidate(pending.Items.Count == 0 ? "当前项目没有待审记录。" : "选择左侧记录，查看正文和原文依据。");
+            Feedback("已加载 " + pending.Items.Count + " 条待审记录。");
+        }
+
+        /// <summary>逐条回读完整依据。来源变化等异常状态不得直接确认。</summary>
+        private async Task CandidateAsync()
+        {
+            var selected = (Revision)pending.SelectedItem;
+            ResetCandidate("正在核对记录…");
+            Feedback("正在读取修订 #" + selected.id + "…");
+            try
+            {
+                var request = new { action = "read", selected.id };
+                var entry = json.Deserialize<Revision>(await Request("auto", request));
+                if (entry.id != selected.id || entry.status == "confirmed" || entry.status == "rejected")
+                    throw new InvalidOperationException("候选状态已变化，请刷新列表。");
+                bool valid = entry.status == "candidate";
+                Find<TextBlock>("ReviewMeta").Text = entry.Label + (valid ? "" : "    来源需复核，暂不能确认");
+                Find<TextBlock>("ReviewTitle").Text = entry.title;
+                Find<TextBox>("ReviewBody").Text = entry.body;
+                Find<TextBlock>("ReviewSource").Text = entry.source == "manual" ? "手动记录" : entry.source;
+                Find<TextBox>("ReviewQuote").Text = String.IsNullOrWhiteSpace(entry.quote) ? "此记录没有原文摘录。" : entry.quote;
+                Find<Button>("ConfirmButton").IsEnabled = valid;
+                Find<TextBlock>("ReviewHint").Text = "";
+                Find<FrameworkElement>("ReviewDetail").Visibility = Visibility.Visible;
+                Find<ScrollViewer>("ReviewScroll").ScrollToTop();
+                candidate = entry;
+                Feedback("请核对来源、原文和适用范围，再填写审核原因。");
+            }
+            catch
+            {
+                pending.SelectedIndex = -1;
+                ResetCandidate("未能读取该记录，请重新选择或刷新列表。");
+                throw;
+            }
+        }
+
+        /// <summary>仅针对已回读的同一条记录提交审核。成功后移除该行，使下一条必须重新选择。</summary>
+        private async Task ReviewAsync(string action)
+        {
+            var selected = (Revision)pending.SelectedItem;
+            if (candidate == null || selected == null || selected.id != candidate.id ||
+                action == "confirm" && candidate.status != "candidate")
+                return;
+            var reason = Value("ReasonBox");
+            if (reason == "")
+            {
+                Feedback("请填写审核原因。", "Warn");
+                return;
+            }
+            Feedback("正在保存审核结果…");
+            var response = await Request("auto", new { action, selected.id, reason });
+            var result = json.Deserialize<Dictionary<string, bool>>(response);
+            if (!result["ok"]) throw new InvalidOperationException("审核未保存，请核对状态和依据。");
+            pending.Items.Remove(selected);
+            string outcome = (action == "confirm" ? "已确认" : "已拒绝") + "修订 #" + selected.id + "。";
+            Find<TextBlock>("PendingTotal").Text = "待审记录  " + pending.Items.Count + (nextAfter.HasValue ? "+" : "");
+            ResetCandidate(outcome + (pending.Items.Count > 0 ? "请选择下一条。" : nextAfter.HasValue ? "请加载更多。" : "列表已处理完毕。"));
+            ResetSearch("重新查找项目知识", "审核结果已变化，请重新搜索。");
+            ResetAuto();
+            Feedback(outcome, "Good");
+            await RefreshProjectsAsync();
         }
 
         /// <summary>目标或来源一旦变化，旧摘要立即失效，必须重新预览。</summary>
@@ -314,6 +752,7 @@ namespace KnowledgeBrain
                 ResetSearch("已导入 " + data.stored + " 条待审知识", "输入项目中的关键词，核对搜索结果和来源。");
                 Find<RadioButton>("SearchTab").IsChecked = true;
                 Feedback("已写入 " + data.stored + " 条，跳过 " + data.duplicates + " 条重复记录。", "Good");
+                await RefreshProjectsAsync();
                 return;
             }
             int total = data.markdown + data.archive + data.codex;
@@ -352,6 +791,7 @@ namespace KnowledgeBrain
             draftMoved = false;
             ResetSearch("新记录已保存", "可用标题或正文中的关键词查找这条待审记录。");
             Feedback("已保存到 " + Value("ProjectBox") + "，修订 #" + item.id + " 待审。", "Good");
+            await RefreshProjectsAsync();
         }
 
         /// <summary>只在用户发起搜索时访问引擎，自动展开首条。无结果时不扩大项目范围。</summary>

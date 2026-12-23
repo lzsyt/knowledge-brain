@@ -2,7 +2,13 @@
 
 **换个会话，不必从头讲项目背景。** 知识大脑把项目里的技术决策、变更理由和文件依据留在本地，供 Codex 和其他 MCP 客户端查阅。
 
-[English](README.en.md) · [下载 v4.1.1](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.1) · [MCP 官方目录](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [操作手册](docs/guide.zh-CN.md) · [MCP 接入](#接入-mcp) · [致谢与第三方许可](#致谢与第三方许可)
+[English](README.en.md) · [下载 v4.2.0](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.0) · [MCP 官方目录](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [操作手册](docs/guide.zh-CN.md) · [MCP 接入](#接入-mcp) · [致谢与第三方许可](#致谢与第三方许可)
+
+## 4.2.0 · 自动记忆
+
+在 [Windows 桌面端](windows/README.md)登记项目后，点左侧「刷新」，选中项目和目录。在「自动记忆」下载本地模型，选择 Codex、Claude Code 或 DSH 及运行位置，检查状态并启用。按提示重启和信任入口。日常聊天按工作目录匹配项目，管理界面可以独立切换项目、查看知识总数和待审数、暂停或恢复整个项目的自动归档。
+
+接入后，助手的最终回复和你的发言会在本机排队。本地模型辅助提炼，多项决定可以分别在「审核候选」中核对原文、确认或拒绝。独立的 Git 子仓库需要单独登记和接入。确认后，其他已接入的助手可以在同一项目里主动提示相关结论。模型约 1.59 GB，单独下载。默认不采集。请只接入可信项目，已确认的片段可能经客户端发送给其模型。详见[使用步骤、命令行及撤销](docs/guide.zh-CN.md#自动记忆)。
 
 ## 如何导入自己的知识？
 
@@ -10,8 +16,8 @@
 
 **1. 更新并启动引擎。** 请按安装方式选择。
 
-- **Windows 桌面版**可直接用[图形界面](windows/README.md)。已安装 v4.1.0 的用户还需要[升级 WSL 引擎](docs/guide.zh-CN.md#升级已有安装)。
-- **Ubuntu 压缩包**首次使用请[解包并安装](#ubuntu)，然后在安装目录运行 `./full start`，跳到第 2 步。已有 v4.1.0 请先[升级](docs/guide.zh-CN.md#升级已有安装)。
+- **Windows 桌面版**可直接用[图形界面](windows/README.md)。已安装 v4.1.x 的用户还需要[升级 WSL 引擎](docs/guide.zh-CN.md#升级已有安装)。
+- **Ubuntu 压缩包**首次使用请[解包并安装](#ubuntu)，然后在安装目录运行 `./full start`，跳到第 2 步。已有 v4.1.x 请先[升级](docs/guide.zh-CN.md#升级已有安装)。
 - **Git 克隆**请在 `knowledge-brain` 的 `main` 分支目录执行下面的命令。首次使用请先确认[安装条件](docs/guide.zh-CN.md#先跑一次演示)。如果原实例正在运行，先在方便中断服务时执行 `./full stop`。
 
 ```bash
@@ -62,15 +68,17 @@ printf '%s\n' '{"query":"消息队列"}' | ./full search
 2. **做决定时留下依据。** 把任务进度、决策理由、验证结果记在同一主题下，关联具体文件和行号。新记录先待审，确认替代关系后保留旧版。文件被改动、删除，或结论互相冲突时，助手可以看见警示。
 3. **换客户端后继续。** 记下上次做到哪一步、还有什么没验证。下次换个助手也能查到这条记录。作者已在个人环境中通过受控连接让 Codex 和 ChatGPT 网页端共用项目知识。公开版提供本地 MCP，网页端需要单独配置连接。
 
-## 先选一个版本
+## 选择安装包
 
-| 下载 | 适合谁 | 运行要求 |
-| --- | --- | --- |
-| [Ubuntu 版](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz) | 习惯终端、脚本和 Codex 的开发者 | Ubuntu 24.04 x86_64，Python 3.12，systemd 用户服务 |
-| [Windows 桌面版](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/knowledge-brain-4.1.1-windows-x64.zip) | 希望通过中文界面管理本地知识的用户 | Windows x64，.NET Framework 4.8，WSL2 中的 Ubuntu 24.04 及上述依赖 |
-| [MCP 连接包](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0.mcpb) | 已运行引擎，希望在支持 MCPB 的 Linux 客户端中连接项目 | 同一 Linux 用户、同一发行版，已启动并登记项目 |
+下载后请核对 [SHA256SUMS](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/SHA256SUMS)。从 4.1.x 升级时，Windows 用户需同时[更新 WSL 引擎](docs/guide.zh-CN.md#升级已有安装)。使用 MCPB 的用户请下载下表中的 4.2.0 连接包。
 
-两个版本使用同一套 VFull 4.1.1 引擎。桌面端指向同一 WSL 安装目录时，终端和桌面端共享同一份项目数据。Windows 程序未做代码签名，下载后请先核对 [SHA-256 清单](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.1/SHA256SUMS)。MCP 连接包沿用 [v4.1.0 及其校验值](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/SHA256SUMS)，已安装的用户可继续使用。
+| 点击下载 | 运行要求 |
+| --- | --- |
+| [`knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz`](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz) | Ubuntu 24.04 x86_64、Python 3.12、systemd 用户服务 |
+| [`knowledge-brain-4.2.0-windows-x64.zip`](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/knowledge-brain-4.2.0-windows-x64.zip) | Windows x64、.NET Framework 4.8、WSL2 Ubuntu 24.04 及上述依赖，程序未签名 |
+| [`knowledge-brain-4.2.0.mcpb`](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/knowledge-brain-4.2.0.mcpb) | 可选只读连接包。使用相同版本的引擎，旧连接包校验不兼容 |
+
+从源码构建时，在源码根目录执行 `python3 -B tools/package.py "$PWD/dist"` 和 `python3 -B tools/build_mcpb.py --output-dir dist --server-json dist/server.json`。桌面编译见 [Windows 说明](windows/README.md)。
 
 ## 跑一遍决策回溯演示
 
@@ -81,9 +89,9 @@ printf '%s\n' '{"query":"消息队列"}' | ./full search
 在下载目录执行。请选择全新的 Linux 文件系统目录，路径不含空格，建议在 75 字节内。
 
 ```bash
-mkdir -m 700 "$HOME/knowledge-brain-4.1" &&
-tar -xzf knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.1" &&
-cd "$HOME/knowledge-brain-4.1" &&
+mkdir -m 700 "$HOME/knowledge-brain-4.2" &&
+tar -xzf knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.2" &&
+cd "$HOME/knowledge-brain-4.2" &&
 ./full setup &&
 ./full demo
 ```
@@ -101,7 +109,7 @@ cd "$HOME/knowledge-brain-4.1" &&
 
 桌面界面使用中文。知识审阅、导入导出、备份和完整回归可在相同目录下通过 Ubuntu 命令行完成。[Windows 构建与故障排查](windows/README.md)
 
-使用 v4.1.1 桌面端和配套引擎时，可以在左侧登记自己的 WSL 项目目录，打开「初始化本地知识」，选择普通文档、项目归档或 Codex 历史。点击「预览导入范围」，核对后点「确认导入」。默认只选普通文档。[桌面使用说明](windows/README.md)
+使用 v4.2.0 桌面端和配套引擎时，可以在左侧登记自己的 WSL 项目目录，打开「初始化本地知识」，选择普通文档、项目归档或 Codex 历史。点击「预览导入范围」，核对后点「确认导入」。默认只选普通文档。[桌面使用说明](windows/README.md)
 
 ## 把第一条知识交给助手
 
@@ -123,14 +131,14 @@ printf '%s\n' '{"query":"为什么使用发件箱？"}' | ./full search
 
 ```toml
 [mcp_servers.knowledge_brain]
-command = "/home/alex/knowledge-brain-4.1/full"
-args = ["mcp", "demo-app", "/home/alex/knowledge-brain-4.1/examples"]
+command = "/home/alex/knowledge-brain-4.2/full"
+args = ["mcp", "demo-app", "/home/alex/knowledge-brain-4.2/examples"]
 ```
 
 从 Windows 本机启动 MCP 客户端时，可把 `command` 改为 `"wsl.exe"`，将参数设为下面的值，按实际情况替换发行版和路径。
 
 ```toml
-args = ["--distribution", "Ubuntu", "--exec", "/home/alex/knowledge-brain-4.1/full", "mcp", "demo-app", "/home/alex/knowledge-brain-4.1/examples"]
+args = ["--distribution", "Ubuntu", "--exec", "/home/alex/knowledge-brain-4.2/full", "mcp", "demo-app", "/home/alex/knowledge-brain-4.2/examples"]
 ```
 
 支持 MCPB 的 Linux 客户端也可以使用[连接包说明](mcpb/README.md)。官方 MCP Registry 登记名为 `io.github.lzsyt/knowledge-brain`。安装连接包前需要先完成本地引擎安装和项目登记。
@@ -159,7 +167,7 @@ args = ["--distribution", "Ubuntu", "--exec", "/home/alex/knowledge-brain-4.1/fu
 - PostgreSQL 16 保存原文、修订和审阅，pgvector 保存向量。全文和向量候选经 LlamaIndex 融合，再按需使用本地 BGE 精排。`./full status` 可查看实际加载情况。
 - 主库在 `local/main`，测试库在 `local/qa`。主库有记录后每天备份，备份与导出文件可能包含原文，默认未加密。请勿上传安装目录、日志或备份。
 - 接入助手后，请求返回的内容可能由宿主发送给它使用的模型。请先确认客户端的数据处理规则，避免录入密钥或隐私内容。采集与提示钩子默认关闭。
-- `./full check` 运行隔离回归，验证真实检索、项目边界、MCP 和备份恢复。`./full stop` 关闭当前目录的主服务。升级前请保留独立备份，4.0 数据目录不能直接给 4.1 使用。
+- `./full check` 运行隔离回归，验证真实检索、项目边界、MCP 和备份恢复。`./full stop` 关闭当前目录的主服务。升级前请保留独立备份，4.0 数据目录不能直接给 4.2 使用。
 
 ## 致谢与第三方许可
 

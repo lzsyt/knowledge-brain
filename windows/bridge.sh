@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 VFULL_PROFILE=main
-unset KB_CATALOG KB_PROJECT KB_ROOT KB_FUSION KB_RERANKER KB_ENCODER
+unset KB_CATALOG KB_PROJECT KB_ROOT KB_FUSION KB_RERANKER KB_ENCODER KB_MODELS
 op=$1
 dir=$2
 project=$3
@@ -16,12 +16,12 @@ dir=${dir%/}
 # 仅向新建目录解包。首次联网失败可重试 setup，绝不向已有安装覆盖解包。
 if [[ "$op" == install ]]; then
     if [[ -e "$dir" ]]; then
-        [[ -O "$dir" && -f "$dir/.desktop-4.1.1" ]] || exit 62
+        [[ -O "$dir" && -f "$dir/.desktop-4.2.0" ]] || exit 62
         cat >/dev/null
     else
         mkdir -m 700 -- "$dir" || exit 61
         tar -xzf - -C "$dir" --no-same-owner
-        touch "$dir/.desktop-4.1.1"
+        touch "$dir/.desktop-4.2.0"
     fi
 fi
 [[ -d "$dir" && -O "$dir" && $(stat -c %a "$dir") == 700 ]] || exit 61
@@ -30,9 +30,12 @@ cd -- "$dir"
 case "$op" in
     install) exec ./full setup ;;
     start|stop|status) exec ./full "$op" ;;
-    register|init|remember|search|read)
+    projects) exec ./full auto ;;
+    summary-model) exec /bin/bash tools/get-summary-model.sh ;;
+    register|init|remember|search|read|auto)
         if [[ "$root" == @example ]]; then root="$dir/examples"; fi
-        [[ "$root" == /* && -d "$root" ]] || exit 64
+        # 已登记的目录移动后仍可查询状态、暂停归档并撤销接入。auto 按动作在引擎中核验目录。
+        [[ "$root" == /* && ( "$op" == auto || -d "$root" ) ]] || exit 64
         if [[ "$op" == init ]]; then
             # 仅接受来源枚举和可选的预览摘要。没有摘要时只预览。
             read -r source digest

@@ -21,6 +21,8 @@ STATE = ROOT / "local/qa"
 SOURCE = "kb_full_qa"
 KEYS = {
     "kb_project": ("project",),
+    "auto_binding": ("root", "client", "target"),
+    "auto_turn": ("id",),
     "project_root": ("root",),
     "memory_revision": ("id",),
     "review_event": ("event_id",),

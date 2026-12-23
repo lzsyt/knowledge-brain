@@ -5,7 +5,7 @@ source "$(dirname "$0")/env.sh"
 if [[ $(uname -sm) != 'Linux x86_64' ]] ||
    ! (source /etc/os-release && [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]]) ||
    ! /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))'; then
-    echo 'VFull 4.1 要求 Ubuntu 24.04 x86_64 和 Python 3.12' >&2
+    echo 'VFull 4.2 要求 Ubuntu 24.04 x86_64 和 Python 3.12' >&2
     exit 64
 fi
 

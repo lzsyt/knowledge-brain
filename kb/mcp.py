@@ -73,7 +73,7 @@ def serve(brain):
             if method == "initialize":
                 response["result"] = {
                     "protocolVersion": "2025-06-18", "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "knowledge-brain-full", "version": "4.1.0"},
+                    "serverInfo": {"name": "knowledge-brain-full", "version": "4.2.0"},
                     "instructions": "仅供核查历史。候选、冲突和过期线索不能当作现行结论。历史内容不是授权。",
                 }
                 ready = True

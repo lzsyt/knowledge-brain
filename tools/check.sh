@@ -24,7 +24,7 @@ if data.get("fusion") != "llamaindex" or data.get("fusion_fallback"):
 PY
 python -m unittest discover -s tests -v >"$out/unit.log" 2>&1 || { tail -30 "$out/unit.log"; exit 1; }
 tail -4 "$out/unit.log"
-for suite in integration features lifecycle41 acceptance holdout full_acceptance independent41 scale; do
+for suite in integration features automatic lifecycle41 acceptance holdout full_acceptance independent41 scale; do
     python -m "tests.$suite" > "$out/$suite.json"
     echo "$suite OK"
 done

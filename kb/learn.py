@@ -6,7 +6,7 @@ import sys
 
 from .client import request
 from .evidence import extract
-from .hook import _scope, _timeout
+from .hook import _scope, _timeout, capture_declined, declined
 
 
 def receive(event):
@@ -15,7 +15,8 @@ def receive(event):
             or event.get("hook_event_name") != "UserPromptSubmit" or event.get("role","user") != "user"):
         return
     text = event.get("prompt")
-    if not isinstance(text, str) or len(text) > 4096 or not extract(text):
+    if (not isinstance(text, str) or len(text) > 4096 or capture_declined(text)
+            or declined(text) or not extract(text)):
         return
     cwd = event.get("cwd")
     match = _scope(cwd)

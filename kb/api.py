@@ -6,7 +6,7 @@ import re
 
 from psycopg.types.json import Jsonb
 
-from . import database, evidence, retrieval, scope, model as inference
+from . import database, evidence, hook, retrieval, model as inference
 from .model import encoder
 
 INACTIVE = {"rejected", "superseded", "retired"}
@@ -168,6 +168,8 @@ class Brain:
 
     def capture(self, text, topic=None, *, cwd=None):
         """显式提交讨论，存候选原句、行号和来源摘要，不保存整段聊天。"""
+        if cwd is not None and (hook.capture_declined(text) or hook.declined(text)):
+            return []
         items = evidence.extract(text)
         if not items:
             return []
@@ -176,8 +178,12 @@ class Brain:
         rows = []
         with self.db(write=True) as conn:
             if cwd is not None:
+                # 旧版 full learn 也属于自动采集。项目写锁内核对开关，暂停后不得再写候选。
+                if not conn.execute("SELECT archive_enabled FROM kb_project WHERE project=%s",
+                                    (self.project,)).fetchone()["archive_enabled"]:
+                    return []
                 conn.execute("LOCK TABLE project_root IN SHARE MODE")
-                if scope.binding(database.roots(conn), cwd) != (self.project, str(self.root)):
+                if hook.automatic_binding(database.roots(conn), cwd) != (self.project, str(self.root)):
                     raise ValueError("采集目录已不属于当前项目")
             for item in items:
                 body = _text(item["body"], 1024)
@@ -260,7 +266,8 @@ class Brain:
         else:
             check = {"status": "not_applicable", "reason": "没有关联可自动核验的文件"}
         record.update(status=status, verification=check)
-        record["evidence"] = {k:v for k,v in row["evidence"].items() if k != "root"}
+        # 原句摘录只在本地审核页展示，不经搜索、历史或 MCP 提供给客户端。
+        record["evidence"] = {k:v for k,v in row["evidence"].items() if k not in ("root", "quote")}
         if "root" in row["evidence"]:
             record["evidence"]["root_id"] = sha256(row["evidence"]["root"].encode()).hexdigest()[:16]
         return record
@@ -295,7 +302,7 @@ class Brain:
                 result.append(self._detail(conn, row))
             return result
 
-    def search(self, query, limit=5, include_history=False, mode="auto", category="all"):
+    def search(self, query, limit=5, include_history=False, mode="auto", category="all", *, confirmed_only=False):
         """仅查询指定项目，语义模型不可用时明确提示关键词降级。"""
         query = _text(query, 2048)
         if type(limit) is not int or not 1 <= limit <= 20:
@@ -332,12 +339,13 @@ class Brain:
             try:
                 count = max(8, limit) if refine else limit
                 rows = retrieval.search(conn, self.project, query, count, include_history, encode, actual,
-                                        category, trace=trace)
+                                        category, trace=trace, confirmed_only=confirmed_only)
             except retrieval.EncodingError:
                 if actual != "hybrid":
                     raise
                 actual, degraded = "keyword", "inference_failed"
-                rows = retrieval.search(conn, self.project, query, limit, include_history, None, actual, category)
+                rows = retrieval.search(conn, self.project, query, limit, include_history, None, actual, category,
+                                        confirmed_only=confirmed_only)
             if mode == "auto" and actual == "hybrid":
                 reason = retrieval.rerank_reason(query, rows)
                 refine = reason == "competitive"
@@ -371,7 +379,7 @@ class Brain:
                     "encoder": model if actual != "keyword" else None,
                     "degraded": degraded, "hits": [self._detail(conn, r, full=False) for r in rows]}
 
-    def recall(self, prompt, *, rerank=True):
+    def recall(self, prompt, *, rerank=True, confirmed_only=False):
         """高并发时可省去精排。两种路径都按相同的范围、历史状态与证据门槛过滤。"""
         # 历史问法可以看到带明确警示的过期来源。当前决策查询不主动召回已退役记录。
         historical = bool(re.search(
@@ -379,10 +387,14 @@ class Brain:
             r"\b(?:previous(?:ly)?|original(?:ly)?|history|historical|earlier|used to|did we)\b",
             prompt, re.I))
         mode = "auto" if rerank else "hybrid"
-        hits = self.search(prompt, limit=5, mode=mode, include_history=historical)["hits"]
+        hits = self.search(prompt, limit=5, mode=mode, include_history=historical and not confirmed_only,
+                           confirmed_only=confirmed_only)["hits"]
         terms = set(retrieval.tokens(prompt))
         answers = []
         for row in hits:
+            # 自动摘要先由人复核，再允许任何主动提示入口推荐。
+            if row["evidence"].get("origin") == "automatic" and row["status"] != "confirmed":
+                continue
             if (row["status"] in ("missing", "unavailable", "rejected")
                     or row["evidence"].get("state") == "rejected"):
                 continue

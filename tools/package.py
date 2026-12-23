@@ -8,7 +8,7 @@ from pathlib import Path
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE = "knowledge-brain-4.1.1-ubuntu-x86_64.tar.gz"
+BUNDLE = "knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz"
 # 默认不包含新增文件。运行环境、数据库、模型、日志、报告和任何本地配置均不参与打包。
 FILES = sorted("""
 .gitignore .gitattributes LICENSE README.en.md CONTRIBUTING.md THIRD_PARTY_NOTICES.md
@@ -19,6 +19,8 @@ full README.md requirements-bge.lock requirements-llamaindex.lock examples/deliv
 kb/__init__.py kb/api.py kb/cli.py kb/client.py kb/database.py kb/evidence.py kb/hook.py
 kb/learn.py kb/llama_fusion.py kb/maintenance.py kb/mcp.py kb/model.py kb/portable.py kb/retrieval.py
 kb/scope.py kb/service.py kb/initialize.py
+kb/automatic.py kb/event.py kb/conversation.py kb/connect.py kb/summarize.py
+tools/get-summary-model.sh tools/dsh.mjs tests/test_connect.py tests/test_summarize.py tests/automatic.py
 tests/__init__.py tests/acceptance.py tests/client.py tests/compare.py tests/demo.py
 tests/features.py tests/full_acceptance.py tests/holdout.py tests/integration.py tests/recovery.py
 tests/lifecycle41.py tests/independent41.py tests/scale.py tests/test_evidence.py tests/test_hook.py tests/test_models.py
