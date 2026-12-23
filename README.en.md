@@ -1,0 +1,80 @@
+# Knowledge Brain · VFull 4.1
+
+Local project memory for coding assistants. Ask why a team replaced a synchronous call with a queue. Trace the decision, read the prior revision and check whether the cited lines still match the file on disk.
+
+[中文](README.md) · [v4.1.0 downloads](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.0) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Choose your client
+
+| Download | Requirements |
+| --- | --- |
+| [Ubuntu engine and CLI](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0-ubuntu-x86_64.tar.gz) | Ubuntu 24.04 x86_64, Python 3.12 with venv and pip, curl, flock, APT package indexes, PostgreSQL system libraries and a working systemd user session |
+| [Windows desktop](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0-windows-x64.zip) | Windows x64, .NET Framework 4.8 and the Ubuntu environment above in WSL2. The WPF interface is in Chinese. |
+| [MCPB connector](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0.mcpb) | An MCPB-capable client on Linux, a running engine under the same user and a registered project |
+
+Verify your download against [SHA256SUMS](https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/SHA256SUMS). The Windows executable is unsigned. Both clients use the same engine. Point them at the same WSL installation to share project data.
+
+## Run the Ubuntu demo
+
+Use a regular user and a fresh directory on a Linux filesystem. Keep the absolute path within 75 bytes and use ASCII letters, digits, slashes, periods, hyphens and underscores. Run the following in the download directory.
+
+```bash
+mkdir -m 700 "$HOME/knowledge-brain-4.1" &&
+tar -xzf knowledge-brain-4.1.0-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.1" &&
+cd "$HOME/knowledge-brain-4.1" &&
+./full setup &&
+./full demo
+```
+
+Setup downloads public Python and database packages and about 405 MiB of tokenizer and model files. Inference runs locally on the CPU. No LLM key is required. The built-in demo uses an isolated QA database and synthetic Chinese records. Look for a superseded first decision and a confirmed second revision with verification status `match` against [delivery.ini](examples/delivery.ini#L2).
+
+## Windows desktop
+
+![A real search over synthetic records in the Windows client](docs/windows.png)
+
+Run `wsl -l -v` to check the distribution name and WSL version. Follow [Microsoft’s guide to systemd](https://learn.microsoft.com/en-us/windows/wsl/systemd) if needed. Unzip the desktop build, open `KnowledgeBrain.exe` and select **本地服务** (Local service). Enter your Ubuntu distribution name and an installation path. Use **安装引擎** (Install engine) for a fresh path, then **启动** (Start). To use an existing installation, enter its path and choose Start directly.
+
+Register a project using **登记项目**. The default `@example` means the engine’s `examples` directory. You can enter a Linux project root such as `/mnt/c/src/project`. Use **记录知识** to save a draft and **搜索知识** to search and inspect evidence. Advanced operations use the CLI in the same WSL directory. See the [Windows notes](windows/README.md).
+
+## Record a decision and use it from MCP
+
+From the engine directory, start the main instance and register a directory. Registration establishes a project boundary. It does not read your files or chat history.
+
+```bash
+./full start
+export KB_PROJECT=demo-app KB_ROOT="$PWD/examples"
+./full register
+printf '%s\n' '{"topic":"outbox","title":"Offline delivery","body":"Use the outbox to retry delivery when the consumer recovers.","path":"delivery.ini","start":2,"end":2}' | ./full remember
+printf '%s\n' '{"query":"How do we retry delivery?"}' | ./full search
+./full pending
+```
+
+New records start as candidates. Use the actual revision number to review a decision, for example `printf '%s\n' '{"id":1,"action":"confirm","reason":"Checked the delivery mode."}' | ./full review`. When confirming a replacement, add `"replaces"` with the previous ID. Default search excludes rejected, superseded and retired revisions. A matching file confirms only the cited content.
+
+For Codex running on Linux, substitute your actual paths and registered project in this example.
+
+```toml
+[mcp_servers.knowledge_brain]
+command = "/home/alex/knowledge-brain-4.1/full"
+args = ["mcp", "demo-app", "/home/alex/knowledge-brain-4.1/examples"]
+```
+
+A native Windows client can use `wsl.exe` as its command with arguments `["--distribution", "Ubuntu", "--exec", "/home/alex/knowledge-brain-4.1/full", "mcp", "demo-app", "/home/alex/knowledge-brain-4.1/examples"]`. Linux clients supporting MCPB can use the [bundle](mcpb/README.md). The MCP Registry name is `io.github.lzsyt/knowledge-brain`.
+
+Each local stdio process exposes three read-only tools bound to one project. Use `search` to find relevant decisions, `read` to check a revision and `history` to retrieve the `revisions` of a topic. Treat historical records as evidence, never as authorization. Remote-only web clients need their own controlled connection.
+
+## Data and verification
+
+PostgreSQL stores revisions, review events and full-text indexes. pgvector handles vector search. LlamaIndex combines filtered rankings. The service can rerank close candidates locally with BGE. Check `./full status` to see the active models and service status. The default embedding models target Chinese. Test retrieval quality on your own material.
+
+Each installation is for one trusted Linux account. Data and daily backups in `local/main` may contain plaintext. Keep the installation directory private and maintain an independent backup. MCP clients may forward results to their model providers. Prompt and capture hooks are opt-in. Never include private inputs, configuration or dumps in public reports.
+
+Use `./full check` to run the isolated QA suite and `./full stop` to stop this installation’s main service. Keep 4.0 data directories separate from 4.1. The [Chinese operations guide](docs/guide.zh-CN.md) covers migration, export, backup and review.
+
+## Acknowledgements and licensing
+
+We thank the [PostgreSQL](https://www.postgresql.org/), [pgvector](https://github.com/pgvector/pgvector) and [Psycopg](https://www.psycopg.org/) communities for storage and search, and Jerry Liu and the [LlamaIndex](https://github.com/run-llama/llama_index) contributors for query fusion. The [BAAI FlagEmbedding team](https://github.com/FlagOpen/FlagEmbedding) created the original BGE models. [Xenova](https://huggingface.co/Xenova) published the ONNX conversions. Hugging Face and ModelScope host model files. Tokenizers, NumPy and Microsoft ONNX Runtime enable local inference.
+
+Thanks to the [MCP](https://modelcontextprotocol.io/) and [MCPB](https://github.com/modelcontextprotocol/mcpb) contributors and the [Codex CLI team](https://github.com/openai/codex) for interoperability and optional client testing. [Third-party notices](THIRD_PARTY_NOTICES.md) list model revisions, research references and the licenses of all 75 pinned Python packages. Third-party materials retain their own terms.
+
+© 2026 liu zeshun. [Custom MIT-NC with an internal-use exception](LICENSE). This project is source-available. Internal use is free, including use by businesses developing their own commercial products. Obtain written permission before selling Knowledge Brain or its modifications, including it in paid products, delivering paid deployments or offering it commercially as a service. [Commercial licensing](mailto:liuh86717@gmail.com) · [Contributing](CONTRIBUTING.md)

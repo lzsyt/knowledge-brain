@@ -1,0 +1,73 @@
+{
+  "manifest_version": "0.3",
+  "name": "knowledge-brain",
+  "display_name": "Knowledge Brain",
+  "version": "4.1.0",
+  "description": "Read project knowledge and history. Requires local Knowledge Brain Full on Ubuntu or WSL.",
+  "long_description": "Connect to one registered project in a running Knowledge Brain Full 4.1.0 installation. Run the MCP client and Full as the same non-root user on Ubuntu 24.04 x86_64, including inside WSL. Only select a trusted installation. This bundle launches the local read-only stdio interface. It does not install Full, start services or register projects.",
+  "author": {
+    "name": "liu zeshun"
+  },
+  "license": "LicenseRef-Knowledge-Brain-MIT-NC",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lzsyt/knowledge-brain"
+  },
+  "documentation": "https://github.com/lzsyt/knowledge-brain/blob/v4.1.0/mcpb/README.md",
+  "compatibility": {
+    "platforms": ["linux"],
+    "runtimes": {
+      "python": ">=3.12.0 <3.13.0"
+    }
+  },
+  "server": {
+    "type": "python",
+    "entry_point": "server/launch.py",
+    "mcp_config": {
+      "command": "/usr/bin/python3",
+      "args": [
+        "-I",
+        "-B",
+        "-S",
+        "${__dirname}/server/launch.py",
+        "${user_config.full_dir}",
+        "${user_config.project_id}",
+        "${user_config.project_root}"
+      ]
+    }
+  },
+  "user_config": {
+    "full_dir": {
+      "type": "directory",
+      "title": "Full installation directory",
+      "description": "Absolute Linux path to the trusted directory containing full. It must be owned by you with mode 700.",
+      "required": true
+    },
+    "project_id": {
+      "type": "string",
+      "title": "Project ID",
+      "description": "The project ID registered in Full, such as demo-app.",
+      "required": true
+    },
+    "project_root": {
+      "type": "directory",
+      "title": "Project root",
+      "description": "Absolute Linux path to the existing root registered for this project ID.",
+      "required": true
+    }
+  },
+  "tools": [
+    {
+      "name": "search",
+      "description": "Search for evidence in the selected project."
+    },
+    {
+      "name": "read",
+      "description": "Read a revision and its evidence and review status."
+    },
+    {
+      "name": "history",
+      "description": "Trace decisions and superseded revisions for a topic."
+    }
+  ]
+}

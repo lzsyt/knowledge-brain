@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.cmd text eol=lf
+*.exe binary
+*.zip binary
+*.mcpb binary

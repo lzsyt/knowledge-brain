@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.lzsyt/knowledge-brain",
+  "title": "Knowledge Brain",
+  "description": "Read project knowledge and history. Requires local Knowledge Brain Full on Ubuntu or WSL.",
+  "repository": {
+    "url": "https://github.com/lzsyt/knowledge-brain",
+    "source": "github"
+  },
+  "version": "4.1.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/lzsyt/knowledge-brain/releases/download/v4.1.0/knowledge-brain-4.1.0.mcpb",
+      "fileSha256": "958d9e8661d75e5022324260d0b2041ae88f53b9104809fffa43dca4682c4e3c",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

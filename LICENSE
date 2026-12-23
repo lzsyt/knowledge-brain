@@ -1,0 +1,95 @@
+Knowledge Brain MIT Non-Commercial License (MIT-NC)
+Version 1.0, with an internal-use exception
+LicenseRef-Knowledge-Brain-MIT-NC
+
+Copyright (c) 2026 liu zeshun
+Commercial licensing: liuh86717@gmail.com
+
+This is a project-specific source-available license. The English terms below
+govern. A Chinese translation follows for convenience.
+
+1. Covered work
+
+"Software" means the original code, user interface and documentation in
+Knowledge Brain that the copyright holder makes available under this license,
+in source or executable form, including those portions in modified versions.
+Third-party materials retain their respective licenses. See THIRD_PARTY_NOTICES.md.
+
+2. Permission
+
+Subject to the conditions below, you may use, copy, study and modify the
+Software free of charge for non-commercial purposes. You may share the
+Software and your modifications with others free of charge for non-commercial
+purposes, including public forks. You must preserve this copyright notice and
+the full license with all copies or substantial portions, identify modifications,
+and pass on the covered portions under these same terms.
+
+3. Internal use, including use by businesses
+
+Any individual or organization, including a for-profit business, may use,
+copy, modify and deploy the Software free of charge for its own internal work.
+This includes letting employees and contractors use it solely on the
+organization's behalf. It includes developing, selling and supporting your
+own products and delivering work to clients, provided that you do not supply
+the Software or its functionality to others as part of a commercial offering.
+Your data, work product and independent code do not become subject to this
+license merely because you used the Software to create or manage them.
+
+4. External commercial use
+
+You must obtain a separate written license from the copyright holder before
+commercially exploiting the Software or its functionality for third parties.
+This includes selling or licensing it for a fee, bundling it in a paid
+product, supplying a paid deployment to a customer, or offering its features
+through a commercial hosted service, SaaS, API or MCP endpoint. This applies
+to modified and rebranded versions and to paid bundles even if the Software
+has no separate price. Contact liuh86717@gmail.com to discuss such use.
+
+5. Warranty and liability
+
+The Software is offered as is, without warranties, express or implied,
+including warranties of merchantability, fitness for a particular purpose
+and non-infringement. To the fullest extent permitted by law, the authors and
+copyright holders have no liability for claims, losses or damages arising
+from the Software or its use, whether in contract, tort or otherwise.
+
+------------------------------------------------------------------------
+
+知识大脑 MIT 非商业许可（MIT-NC）1.0，含企业内部使用例外
+版权所有 (c) 2026 liu zeshun
+商业授权联系邮箱 liuh86717@gmail.com
+
+这是本项目定制的源码公开许可。以下中文译文供阅读，解释以英文条款为准。
+
+一、适用范围
+
+“软件”指权利人按本许可发布的知识大脑原创代码、用户界面及文档，涵盖源码、
+可执行文件以及修改版本中包含的这些部分。第三方材料沿用各自的许可，详见
+THIRD_PARTY_NOTICES.md。
+
+二、许可
+
+遵守以下条件时，允许为非商业目的免费使用、复制、研究和修改软件，也允许为
+非商业目的免费分享软件及修改版，包括公开派生仓库。分发全部或实质部分时，
+须保留版权声明和完整许可，注明修改，并按相同条款传递受本许可约束的部分。
+
+三、企业及个人内部使用
+
+个人和组织（包括营利性企业）可免费为自身内部工作使用、复制、修改和部署软件。
+员工及承包人员可仅为该组织的工作使用软件。你可以用它开发、销售和维护自己的
+产品，也可以用它完成客户委托的工作，前提是对外商业交付中不提供软件本身或
+其功能。仅因使用软件创建或管理数据、工作成果及独立代码，不会使这些内容受
+本许可约束。
+
+四、对外商业化
+
+向第三方商业化提供软件或其功能前，须另行获得权利人的书面许可。此类行为包括
+销售软件、收取许可费、将软件打包进付费产品、有偿向客户交付部署，或通过商业
+托管服务、SaaS、API 或 MCP 提供其功能。该限制同样适用于改版、换名版本和
+未对本软件单独标价的付费组合。请联系 liuh86717@gmail.com 洽谈授权。
+
+五、免责声明
+
+软件按现状提供，作者和权利人不作明示或默示担保，包括适销性、特定用途适用性
+和不侵权担保。在法律允许的最大范围内，作者和权利人对软件或使用软件引发的
+索赔、损失或损害不承担责任，无论责任基础为合同、侵权或其他事由。

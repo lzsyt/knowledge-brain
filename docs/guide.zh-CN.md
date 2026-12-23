@@ -1,0 +1,140 @@
+# VFull 4.1 操作手册
+
+[返回首页](../README.md) · [English](../README.en.md)
+
+## 4.1 的安装边界
+
+用独立目录启动 4.1，旧实例可继续运行。4.1 的审阅历史新增退役和来源更新，启动脚本只初始化新库，不对旧库执行架构迁移。不要将 4.0 的数据目录直接挂给 4.1。需要迁移时，先保留旧实例并在独立目录验证下文的单项目交换流程。登记目录只建立项目边界，不导入旧资料，也不会切换主力助手。
+
+## 先跑一次演示
+
+验证环境为 Ubuntu 24.04 x86_64、Python 3.12、venv、pip、curl、可用的 APT 软件源清单、systemd 用户服务、flock 和 PostgreSQL 所需系统运行库。WSL 需要启用 systemd。选择普通用户独占的空目录，使用 Linux 文件系统，绝对路径只含英文字母、数字、下划线、点、短横线和斜杠，建议不超过 75 字节。
+
+```bash
+# 进入解包目录后执行。目录应为当前用户所有。
+chmod 700 .
+./full setup
+./full demo
+./full check
+```
+
+- `setup` 在本目录解包 PostgreSQL、创建 Python 虚拟环境、安装 LlamaIndex Core 并校验三套模型。首次安装需要联网获取公开依赖，运行时模型离线加载。不会安装系统服务。
+- `demo` 只写独立 qa 库。查看消息投递决策由同步调用改为事务发件箱、前后修订指针和文件依据。重复运行复用示例。
+- `check` 也只写 qa 库，每次生成独立报告。包含单测、独立中英文检索、来源撤回与重放、并发写入、三个 MCP 进程、长文、过期检测、检索对照和真实备份恢复。已安装独立 Codex 二进制时，在禁止 IP 联网的临时用户环境验证 search 和 read，不登录或发起模型回合。缺少该二进制时明确显示跳过。合成记录在专用 qa 库中积累，两个命令会关闭本次自行启动的测试实例。
+- `./full check /已存在的报告父目录` 指定报告位置。再现 64 题研发校准时先用 `VFULL_PROFILE=qa ./full start`，再用 `VFULL_PROFILE=qa ./full qa tests.compare`。结束后用 `VFULL_PROFILE=qa ./full stop`。
+
+## 登记自己的项目
+
+```bash
+./full start
+./full status
+export KB_PROJECT=demo-app
+export KB_ROOT=/absolute/path/to/your/repo
+./full register
+```
+
+可在命令上用 `--project` 和 `--root` 替代环境变量。多个仓库属于同一项目时，用相同项目名逐个登记。批量登记用 `./full catalog /absolute/path/to/projects.json`，只追加绑定，不遍历文件，不搬运聊天记录。文件须是普通文件，示例结构如下。
+
+```json
+{"schema_version":1,"projects":[
+  {"id":"demo-app","roots":["/absolute/path/to/ui","/absolute/path/to/api"]},
+  {"id":"engine","roots":["/absolute/path/to/api/engine"]}
+]}
+```
+
+精确同根不能分属两个项目，嵌套目录按最深登记根匹配。只在项目内检索，不自动扩大范围。目录迁移、撤销或更换所有者需要核对原登记，重复导入清单不会删除旧根。用户目录、应用账户和数据库均按单个可信本机用户设计，同一系统用户仍然有权访问自己的数据。
+
+## 保存和复核
+
+控制台从标准输入读取 JSON。以下示例假设项目有 `policy.ini` 文件，其中第 2 行是补发次数的依据。每次审阅须使用本机实际返回的修订号。
+
+```bash
+printf '%s\n' '{"topic":"delivery","title":"补发上限","body":"下游离线后最多补发三次。","path":"policy.ini","start":2,"end":2}' | ./full remember
+./full pending
+printf '%s\n' '{"id":1,"action":"confirm","reason":"核对策略文件和离线回放测试。"}' | ./full review
+printf '%s\n' '{"query":"当时为什么限制补发次数？"}' | ./full search
+printf '%s\n' '{"id":1,"offset":0,"limit":4096}' | ./full read
+printf '%s\n' '{"topic":"delivery"}' | ./full history
+./full audit
+```
+
+例如，可以在登记的项目内按资料类别查验旧依据。
+
+```bash
+printf '%s\n' '{"query":"投递失败如何补发","category":"workflow"}' | ./full search
+printf '%s\n' '{"query":"投递次数","category":"document","include_history":true}' | ./full search
+printf '%s\n' '{"query":"投递失败如何补发","category":"candidate","mode":"auto"}' | ./full search
+```
+
+`category` 在取候选之前限制检索范围。`workflow` 和 `document` 对应写入时的同名 `kind`，其他类型如决策、经验都归入 `candidate` 知识类，默认 `all` 混合检索。只有确知目标资料类别时才传入该条件。类别与审阅状态彼此独立。
+
+### LlamaIndex 双路检索
+
+默认使用 LlamaIndex Core 0.14.26。PostgreSQL 先在同一个只读快照里检查项目、类别、历史范围和模型版本，返回全文与向量两路候选。LlamaIndex 的 `QueryFusionRetriever` 对两路倒数名次分做相对分数融合。全文一侧还考虑查询词覆盖率。未命中的通道按零分计，各路按实际分差加权，最终分数保留 4.1 原有的倒数名次尺度。每个修订保留得分最高的片段和原文坐标，随后按需使用本地 BGE 精排。
+
+框架节点只含修订号和片段起点，框架不接收原问题或证据正文。每次只融合本地查询的结果，不生成改写，不连接外部 LLM，不另建索引。已有 4.1 数据可直接沿用，启用融合无需重建向量。框架新增依赖和哈希记录在 `requirements-llamaindex.lock` 中，安装到本目录的 `.llamaindex`，复用 BGE 环境的 NumPy。
+
+用 `./full status` 检查服务启动时的 `fusion` 和 `llamaindex_version`，用实际 `search` 响应确认这次查询使用的路径。分数只在同次查询中用于排序。
+
+- `fusion=llamaindex` 表示混合检索交给 LlamaIndex。单路检索或无有效查询词时为 `none`。
+- `fusion=postgresql` 表示使用内置的 SQL 融合。框架导入失败时 `fusion_fallback` 为 `llamaindex_unavailable`，执行异常时为 `llamaindex_failed`。两种情况都保留原过滤条件。数据库出错仍会报告失败。
+- 在实例尚未启动时，可用 `KB_FUSION=postgresql ./full start` 主动选择原 SQL 排序，`fusion_fallback` 为空。该选项在创建常驻服务时生效。下次不带该变量启动即可恢复默认模式。
+
+### 状态和证据
+
+新知识一律待审。`pending` 一页 50 条，使用 `--after` 传递下一页游标。`review` 的 action 支持 `confirm`、`reject` 和 `retire`。例如撤销已停用但没有替代版本的决策时，向 `review` 提交 `{"id":1,"action":"retire","reason":"该投递渠道已停用"}`。新版本确认时可传 `"replaces":1`，保留旧版与双方审核理由。同主题并存多个已确认结论会显示冲突。默认检索排除已替代、退役和拒绝的记录。需要回查时，用 `history`、`read`，或在 `search` 传 `"include_history":true`。
+
+- `state` 表示本地人工审阅状态，`evidence.state` 记录导入来源的声明，`status` 综合两者的失效状态。`verification` 表示现在能核实的文件内容，`status` 提示冲突、依据变化或缺失。其他行变更不会把引用行判成过期。缺少文件依据会标记无法自动验证。文件内容相同无法证明部署状态或结论仍适用。
+- 正文最长 1,048,576 个字符，搜索返回约 300 字的命中片段与字符坐标。沿 `next_offset` 读至 null，每页上限 16,384 个字符。证据限项目内可安全读取的普通 UTF-8 文件，最大 1 MiB。隐藏路径、链接、疑似凭证和越界引用会被拒绝。敏感内容检查是启发式的，仍需避免提交秘密或私人资料。
+- `search` 默认 `auto`，先用 768 维 BGE-base-zh-v1.5 和全文检索。候选竞争接近时，对最多 20 条候选的相关短片段使用 BGE-reranker-base 精排。只有一项或领先明显时跳过精排，`rank_reason` 给出选择原因。`keyword` 仅查词项，`vector` 仅查向量，`hybrid` 固定初排，`rerank` 强制对命中片段精排。向量模型不可用或模型不匹配时混合检索回退到关键词，精排故障时保留混合排序。检查 `mode`、`encoder`、`degraded`。切换编码器后按项目执行 `./full reindex`，写入端与常驻服务需选择同一编码器。
+- `capture` 接收 `{"topic":"delivery","text":"我们决定对同一事件只投递一次。"}`。`ingest` 接收逐行 JSON，每行含 project、role、text，可选 topic。只采纳对应项目的 user 消息，只保留匹配规则的待审核句子、行号及输入摘要。不会自动认定新指令或读取过往会话。
+
+### 本机归档集成的核验边界
+
+已退役、拒绝或替代的本地修订默认不参与长文补查。来源无法定位、内容变化、复核无效或适用范围变更时，须先重新核验，不能直接确认。健康报告的 `total_sources` 包含已进入路径核验的 `checked` 和缺少可用定位的 `unlocated`。待核查总数 `issues` 等于已定位文件中的 `file_issues` 加上 `unlocated`。未能匹配的文件计入待核查项，后台不会放宽读取权限。
+
+## 独立接入 MCP
+
+宿主启动 `/absolute/path/to/brain/full mcp demo-app /absolute/path/to/your/repo`，通过标准输入输出传递 JSON-RPC。只提供 `search`、`read` 和 `history`，工具参数不能切换项目。以下为可选的独立客户端示例，安装程序不会修改任何现有客户端。
+
+```toml
+[mcp_servers.knowledge_brain_full]
+command = "/absolute/path/to/brain/full"
+args = ["mcp", "demo-app", "/absolute/path/to/your/repo"]
+```
+
+也可仅运行 `full mcp`，由宿主明确传入 `KB_CATALOG` 清单绝对路径，并从对应项目目录启动。共用常驻服务时，各 MCP 进程的绑定相互独立。仅在服务端已登记、目录仍存在时允许查询。
+
+两个 UserPromptSubmit 入口默认关闭，接收含 `hook_event_name`、`cwd`、`prompt` 的单个 JSON 对象。可用同一清单解析目录，或由宿主固定 `KB_PROJECT` 和 `KB_ROOT`。输入只交给当前用户的本地进程。
+
+| 入口 | 开关 | 行为 |
+|---|---|---|
+| `./full hook` | `KB_HOOK=1` | 识别相关工程问题，仅注入至多三个修订号、版本和状态，按编号核对原文 |
+| `./full learn` | `KB_LEARN=1` | 只对明确提交的用户事件提取待审记录，按项目去重，未启用时不采集 |
+
+主动提示接受自然中文、英文、混合工程问句和代码标识，先排除明显的指令、恢复会话、隐私、明确拒绝检索和通用问题，再按相关性筛选。历史问法可出现标明已退役或已替代的引用，拒绝记录不主动展示。相关性和意图判断都可能出错。需要精确查证时，请直接用 `search` 或 `history` 再 `read`。
+
+超时、禁用、归属不明或异常时输出空对象。每个入口内部等待上限 1.4 秒。采集是尽力处理，超时不代表后台一定未写入，请查 `pending`。不提供从现有宿主捕获全量聊天的默认配置。
+
+## 运行与数据边界
+
+`./full start` 创建本次用户环境内常驻的临时单元。数据库和服务仅开放当前账户的 Unix 套接字，系统单元限制为 AF_UNIX。`./full stop` 仅关闭此目录、此实例的单元。WSL 关闭后需再次启动，磁盘数据仍在。运行目录分别为 `local/main` 和 `local/qa`，请勿把运行目录提交到代码仓。
+
+主实例每 5 分钟复核现有文件证据，读取时也会即时复核。`status` 报告模型、请求、登记、待审计数和上次扫描快照。`audit` 即时列出项目内异常引用与冲突。主实例有知识后，每天生成一份可解码的本地备份。`./full backup` 可立即备份。默认保留最近 7 个备份日期，每个日期一份，文件位于 `local/main/dumps`，文件名带 SHA-256。归档与数据库在同一磁盘，未加密，整盘损坏时需另有独立副本。自动恢复演练只在 qa 专用集群临时库进行。
+
+```bash
+./full export --file /absolute/path/to/new.jsonl
+./full import --file /absolute/path/to/new.jsonl
+```
+
+`knowledge-brain/1` 交换文件限同一项目，64 MiB 以内，保留原始修订和相对依据。导入前校验完整文件，逐条写为候选，可幂等重试。摘要不能证明发送方身份，导入不授予历史权限或本地文件验证状态。导出包含知识正文，外发前需人工审查。
+
+对于外部导入的 Codex 归档投影，只交换已索引的文本与修订引用。接收端需支持 `codex` 来源，不能直接确认导入的摘要。自动投影中包含绝对路径的条目整条跳过，回执会给出 `complete=false` 和 `skipped_restricted` 数量。请核对回执，完整恢复使用数据库备份。手工记录的敏感内容和绝对路径仍会导致整次导出失败。
+
+交换时保留 `source.state`。来源已被替代、拒绝或退役时，读回与 `pending` 会提示相应状态，禁止直接确认。重复导入相同来源、内容和定位的记录时，首次新增的失效声明会写入 `source_update` 事件，并在回执返回 `updated` 数目。更早的有效快照不能使失效记录复活，后续更正应放在新修订中。同一来源换了正文或定位会被拒绝。只导入可信的交换文件，文件摘要不能认证撤回声明。
+
+只复制标题和正文会丢失原始来源、退役和替代标记。跨实例交换不会迁移本地审核历史、替代指针或继承本地复核结果。需要复核的依据请在目标项目重新采集。4.0 不能接收包含 `retired` 的交换文件。
+
+## 打包
+
+在安装目录执行 `python3 -B tools/package.py /absolute/output/path`。只收录显式清单内的源码、示例、测试和说明，排除数据库、模型、客户配置、日志与报告。用同目录的 `.sha256` 文件校验。模型按 `kb/model.py` 固定修订和摘要获取。第三方材料见[来源与许可](../THIRD_PARTY_NOTICES.md)。

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# 桌面程序内嵌本脚本。所有可编辑字段只作位置参数，知识正文和安装压缩包只走标准输入。
+set -euo pipefail
+umask 077
+export PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 VFULL_PROFILE=main
+unset KB_CATALOG KB_PROJECT KB_ROOT KB_FUSION KB_RERANKER KB_ENCODER
+op=$1
+dir=$2
+project=$3
+root=$4
+if [[ "$dir" == "~/"* ]]; then dir="$HOME/${dir:2}"; fi
+dir=${dir%/}
+[[ "$EUID" != 0 && "$dir" =~ ^/[a-zA-Z0-9_./-]+$ && "$dir" != / && ${#dir} -le 75 ]] || exit 61
+[[ $(realpath -m -- "$dir") == "$dir" ]] || exit 61
+
+# 仅向新建目录解包。首次联网失败可重试 setup，绝不向已有安装覆盖解包。
+if [[ "$op" == install ]]; then
+    if [[ -e "$dir" ]]; then
+        [[ -O "$dir" && -f "$dir/.desktop-4.1.0" ]] || exit 62
+        cat >/dev/null
+    else
+        mkdir -m 700 -- "$dir" || exit 61
+        tar -xzf - -C "$dir" --no-same-owner
+        touch "$dir/.desktop-4.1.0"
+    fi
+fi
+[[ -d "$dir" && -O "$dir" && $(stat -c %a "$dir") == 700 ]] || exit 61
+cd -- "$dir"
+[[ -f full && -x full && ! -L full && -O full && -f kb/mcp.py && -f tools/env.sh ]] || exit 63
+case "$op" in
+    install) exec ./full setup ;;
+    start|stop|status) exec ./full "$op" ;;
+    register|remember|search|read)
+        if [[ "$root" == @example ]]; then root="$dir/examples"; fi
+        [[ "$root" == /* && -d "$root" ]] || exit 64
+        exec ./full "$op" --project "$project" --root "$root"
+        ;;
+    *) exit 65 ;;
+esac
