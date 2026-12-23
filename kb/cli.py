@@ -6,8 +6,32 @@ import sys
 from pathlib import Path
 
 from .api import Brain
-from .initialize import initialize, PreviewChanged
+from .initialize import initialize, PreviewChanged, source_names
 from . import database, portable, scope, client
+
+
+def _interactive_import(brain, source):
+    """预览后才询问写入意愿，取消或输入结束时不打开写事务。"""
+    print(f"项目 {brain.project}  ·  {brain.root}", file=sys.stderr)
+    print("正在检查所选来源，尚未写入…", file=sys.stderr)
+    report = initialize(brain, source)
+    total = report["markdown"] + report["archive"] + report["codex"]
+    print(f"预计新增 {total} 条，普通文档 {report['markdown']} 份，归档 {report['archive']} 份，"
+          f"Codex 用户原句 {report['codex']} 条。重复 {report['duplicates']} 条，"
+          f"跳过 {report['skipped']} 个文件或目录。", file=sys.stderr)
+    for path in report["examples"]:
+        print(f"  {path}", file=sys.stderr)
+    if not total:
+        print("没有新增记录。请核对项目目录、所选来源或已有知识。", file=sys.stderr)
+        return
+    print("将以上资料写入本机 PostgreSQL 并标记为待审？[y/N] ", end="", file=sys.stderr, flush=True)
+    if sys.stdin.readline().strip().casefold() not in ("y", "yes", "是"):
+        print("已取消，未写入。", file=sys.stderr)
+        return
+    # 确认后仍走同一摘要复核逻辑，避免扫描结果在等待期间发生变化。
+    writer = Brain(brain.project, brain.root, register=False)
+    result = initialize(writer, source, report["preview"])
+    print(f"已写入 {result['stored']} 条，可用 ./full pending 查看或用 ./full search 检索。", file=sys.stderr)
 
 
 def main():
@@ -18,16 +42,23 @@ def main():
                                           "catalog", "import", "export", "pending"))
     parser.add_argument("catalog_path", nargs="?", type=Path)
     parser.add_argument("--file", type=Path)
-    parser.add_argument("--source", choices=("markdown", "codex", "both"), help="import 初始化本地知识，默认仅预览")
-    parser.add_argument("--confirm", help="传入同一来源的预览摘要后才写入待审记录")
+    parser.add_argument("--source", help="import 选择 codex、archive、markdown，逗号组合或 all。both 仅指普通文档和会话")
+    confirmation = parser.add_mutually_exclusive_group()
+    confirmation.add_argument("--confirm", help="传入同一来源的预览摘要后才写入待审记录")
+    confirmation.add_argument("--interactive", action="store_true", help="预览后交互确认，默认取消")
     parser.add_argument("--after", type=int, default=0)
     parser.add_argument("--project", default=os.getenv("KB_PROJECT"))
     parser.add_argument("--root", default=os.getenv("KB_ROOT"), type=Path)
     args = parser.parse_args()
-    if args.source and (args.action != "import" or args.file is not None or args.after):
-        parser.error("请单独使用 import --source，不可与交换文件或分页参数混用")
-    if args.confirm is not None and not args.source:
-        parser.error("--confirm 仅用于 import --source")
+    if args.source is not None:
+        if args.action != "import" or args.file is not None or args.after:
+            parser.error("请单独使用 import --source，不可与交换文件或分页参数混用")
+        try:
+            source_names(args.source)
+        except ValueError as error:
+            parser.error(str(error))
+    elif args.confirm is not None or args.interactive:
+        parser.error("--confirm 和 --interactive 仅用于 import --source")
     if args.action == "catalog":
         if not args.catalog_path or not args.catalog_path.is_absolute():
             parser.error("需要项目登记文件的绝对路径")
@@ -46,6 +77,8 @@ def main():
     brain = Brain(args.project, args.root, readonly=readonly, register=action == "register")
     if action == "register":
         result = {"project": brain.project}
+    elif args.interactive:
+        return _interactive_import(brain, args.source)
     elif args.source:
         result = initialize(brain, args.source, args.confirm)
     elif action in ("import","export"):

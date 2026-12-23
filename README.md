@@ -4,6 +4,40 @@
 
 [English](README.en.md) · [下载 v4.1.0](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.0) · [MCP 官方目录](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [操作手册](docs/guide.zh-CN.md) · [MCP 接入](#接入-mcp) · [致谢与第三方许可](#致谢与第三方许可)
 
+## 已经 clone 了仓库，怎么导入自己的知识？
+
+在 Ubuntu 24.04 x86_64 或 WSL2 Ubuntu 中操作。命令在 **知识大脑的克隆目录** 运行，`KB_ROOT` 指向**你平时用 Codex 开发的项目**。引擎会在本机创建和管理 PostgreSQL，资料保存在克隆目录的 `local/main`。无需手动建库或配置数据库账号。
+
+**1. 更新并启动引擎。** 进入 `knowledge-brain` 的 `main` 分支目录。首次使用请先确认[安装条件](docs/guide.zh-CN.md#先跑一次演示)。如果原实例正在运行，先在方便中断服务时执行 `./full stop`，让下次启动加载新代码。
+
+```bash
+git pull --ff-only &&
+chmod 700 . &&
+./full setup &&
+./full start
+```
+
+**2. 登记自己的项目并预览。** 把下面的项目标识和绝对路径换成自己的值。最后一条会显示预计导入的数量和部分文档路径，输入 `y` 写入待审知识，直接回车取消。
+
+```bash
+export KB_PROJECT=my-app
+export KB_ROOT="$HOME/src/my-app"
+./full register &&
+./full import --source codex,archive --interactive
+```
+
+- `codex,archive` 提取属于该项目的 Codex 历史用户原句，并导入项目及子目录中的 `.codex/project/` Markdown 归档。无需为归档单独登记目录。
+- `all` 还会导入普通 Markdown，例如 `README.md`、`AGENTS.md` 和 `docs/` 下的文档。也可单选 `codex`、`archive` 或 `markdown`。
+
+**3. 验证导入。** 在同一终端查看待审记录，再用自己的项目关键词搜索。
+
+```bash
+./full pending
+printf '%s\n' '{"query":"消息队列"}' | ./full search
+```
+
+新记录可立即检索，重复导入会跳过相同内容。聊天只提取符合规则的用户原句，过滤可能遗漏敏感信息。详见[来源、非交互导入和隐私边界](docs/guide.zh-CN.md#初始化本地知识)。已发布的 v4.1.0 下载包不含此功能。
+
 ## 新方案测过了，线上就一定在用吗？
 
 > 「上次为什么改成消息队列？下游已经恢复了，我们能改回同步调用吗？」
@@ -63,29 +97,7 @@ cd "$HOME/knowledge-brain-4.1" &&
 
 桌面界面使用中文。知识审阅、导入导出、备份和完整回归可在相同目录下通过 Ubuntu 命令行完成。[Windows 构建与故障排查](windows/README.md)
 
-## 初始化本地知识
-
-**已有项目可以先导入本地资料。** 此功能需要使用当前源码构建的引擎和桌面端，已发布的 v4.1.0 下载包不含此入口。登记项目不会自动读取文档或会话。
-
-Windows 用户在左侧登记自己的 WSL 项目目录，打开「初始化本地知识」，选好来源后点「预览导入范围」。默认只选 Markdown。核对数量和文档示例后点「确认导入」，再用项目里的关键词搜索。
-
-在 Ubuntu 或 WSL 的引擎目录中执行以下命令，先换成自己的项目标识和绝对路径。
-
-```bash
-./full start
-export KB_PROJECT=my-project KB_ROOT=/absolute/path/to/my-project
-./full register
-./full import --source markdown
-```
-
-预览只读。只看 Codex 历史用 `--source codex`，两者都选用 `--source both`。确认时保留同一来源，将下方占位符替换为预览返回的 `preview` 值。
-
-```bash
-./full import --source markdown --confirm '<preview>'
-./full pending
-```
-
-新记录均为待审，可立即搜索。会话只提取符合规则的用户原句，不保存整段聊天。重复导入会跳过已有内容。请先核对[读取范围、隐私和去重规则](docs/guide.zh-CN.md#初始化本地知识)。
+使用当前源码构建的 Windows 桌面端和配套引擎时，可以在左侧登记自己的 WSL 项目目录，打开「初始化本地知识」，选择普通文档、项目归档或 Codex 历史。点击「预览导入范围」，核对后点「确认导入」。默认只选普通文档。[桌面使用说明](windows/README.md)
 
 ## 把第一条知识交给助手
 

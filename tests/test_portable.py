@@ -79,6 +79,17 @@ class PortableTests(unittest.TestCase):
         self.assertNotIn("local-only", self.file.read_text())
         self.assertNotIn("/example/private", self.file.read_text())
 
+    def test_project_archive_proof(self):
+        """导出归档保持相对定位，交换时不能混入其他隐藏目录。"""
+        self.rows[0]["evidence"].update(origin="archive", path="service/.codex/project/readme.md")
+        self.assertTrue(export_file(self.brain, self.file)["complete"])
+        self.assertEqual(import_file(self.brain, self.file)["imported"], 4)
+        item = next(iter(self.seen.values()))
+        self.assertEqual(item["source"]["proof"]["path"], "service/.codex/project/readme.md")
+        self.rows[0]["evidence"]["path"] = ".codex/sessions/notes.md"
+        with self.assertRaises(ValueError):
+            export_file(self.brain, self.file.with_name("hidden.jsonl"))
+
     def test_repeat_export(self):
         """跨版本再次导出不会把原始依据改成中转实例内的新编号。"""
         export_file(self.brain, self.file)

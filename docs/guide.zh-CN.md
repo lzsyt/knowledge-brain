@@ -48,31 +48,55 @@ export KB_ROOT=/absolute/path/to/your/repo
 
 当前源码支持将已有资料导入已登记的项目。已发布的 v4.1.0 下载包尚未包含此功能。登记、启动和连接 MCP 都不会触发导入。一个项目有多个根目录时，按上节设置目标 `KB_ROOT`，每次处理一个根。
 
-### 先看范围，再确认
+### 在终端预览并导入
 
-下面用文档和会话一起预览。只需要文档就把两处 `both` 改成 `markdown`，只需要会话就改成 `codex`。
-
-```bash
-./full import --source both
-```
-
-核对当前目标、预计新增的 `markdown` 文档数和 `codex` 原句数。`examples` 最多展示 5 个新增文档的相对路径。`duplicates` 包含已有记录和重复发言，`skipped` 统计无法归属、受限或不能解析等原因跳过的文件或目录，不统计每一句未提取的聊天。预览不保存记录，也不会显示聊天正文。
-
-把 `<preview>` 替换为上次返回的 `preview` 值，保留相同的项目、目录和来源。资料有变化时，请重新预览。首次建向量索引可能需要较长时间。
+在克隆的知识大脑目录里完成[安装和项目登记](../README.md)后，留在同一终端。用 `KB_PROJECT` 指定项目标识，`KB_ROOT` 指向平时写代码的项目根。请勿将它设为整个用户主目录或 Codex 会话目录。
 
 ```bash
-./full import --source both --confirm '<preview>'
-./full pending
-printf '%s\n' '{"query":"项目里的关键词"}' | ./full search
+./full import --source codex,archive --interactive
 ```
+
+命令会列出目标项目、目录、预计新增数量和最多 5 个文档相对路径。输入 `y` 确认写入，按回车或输入 `n` 取消。确认前资料变化会中止本次导入，请重新预览。第一次创建向量索引可能耗时较长。
+
+| `--source` 取值 | 读取范围 |
+| --- | --- |
+| `codex` | 当前 Linux 或 WSL 用户在该项目里的 Codex 历史用户原句 |
+| `archive` | 项目及其子目录里 `.codex/project/` 下的 Markdown 文件 |
+| `markdown` | 普通 Markdown，包括 `README.md`、`AGENTS.md` 和 `docs/` 下的文档 |
+| `codex,archive` | 会话与项目归档。也可以用逗号任选两种来源 |
+| `all` | 上述三种资料 |
+| `both` | 沿用旧版行为，只含普通 Markdown 和会话，跳过隐藏归档 |
+
+导入后用 `./full pending` 查看待审记录，用 `./full search` 检查能否搜到项目里的关键词。默认主实例将原文和索引保存在本机 `local/main` 对应的 PostgreSQL 数据库 `kb_full_main` 中。引擎管理独立实例，不读取系统 PostgreSQL 的连接变量。`./full demo` 和 `./full check` 使用另一套测试库。
+
+如果归档位于项目外的独立目录，或曾将 `.codex/project` 单独登记成另一根，可用同一项目标识登记该目录，并针对该目录选择 `markdown`。例如在下面的子 Shell 内操作，执行结束后原来的 `KB_ROOT` 仍有效。
+
+```bash
+(
+  export KB_ROOT="$HOME/notes/my-app"
+  ./full register &&
+  ./full import --source markdown --interactive
+)
+```
+
+### 在脚本里分两次执行
+
+省略 `--interactive` 时只输出 JSON 预览，不写入知识。确认后使用相同的项目、根目录和来源，把 `<preview>` 换成返回的 `preview` 值。不能将 `--interactive` 和 `--confirm` 混用。
+
+```bash
+./full import --source codex,archive
+./full import --source codex,archive --confirm '<preview>'
+```
+
+`markdown`、`archive` 和 `codex` 分别表示普通文档、归档文档和用户原句的新增数量。`examples` 最多展示 5 个新增文档的相对路径。`duplicates` 包含已有记录和重复发言，`skipped` 统计因归属、权限或格式等原因跳过的文件或目录，不统计每一句未提取的聊天。预览不显示聊天正文。
 
 `stored` 是本次实际新增的记录数。正文和索引在同一事务内提交，失败后可重新预览再试。记录都是待审，历史发言不能当作现行指令。重复导入相同资料不会增加记录，也不会改变审核结果。交换文件仍用 `./full import --file /absolute/path/to/new.jsonl`，不能同时指定 `--source`。
 
 ### 读取范围和隐私
 
-- **文档**。读取当前根目录下的普通 UTF-8 文件，扩展名为 `.md` 或 `.markdown`，每份最多 1 MiB。跳过隐藏路径、链接、嵌套登记根、`node_modules`、`vendor`、`dist`、`build`、`target`、`venv`、`__pycache__` 和疑似凭据。文档以全文保存，关联相对路径和内容摘要。同一文件的内容改变后再次导入，会在原主题下增加待审修订。删除文件不会删除历史记录。
-- **会话**。仅在显式选择时读取当前 Linux 或 WSL 用户 `$CODEX_HOME` 下的 `sessions`、`archived_sessions` 中的 JSONL，未设置时用 `~/.codex`。首行 `session_meta` 和后续工作目录都必须属于本次登记根。跨根、目录不存在、损坏或单行超过 8 MiB 的会话整份跳过。Windows 桌面端读取 WSL 内的会话，无法自动归属 Windows 原生路径。
-- **用户原句**。沿用 `capture` 的规则提取决定、修正、经验和建议等候选。跳过助手回答、工具输出、宿主指令和明确要求不记录的发言。按项目对规范化原句去重。保留输入摘要、事件行号和发言内行号。`file_id` 是会话文件相对 `CODEX_HOME` 的路径按 UTF-8 计算 SHA-256 的前 16 位十六进制字符。记录不含原始会话文件名和完整会话标识。
+- 普通文档和归档都只读取 UTF-8 的 `.md` 或 `.markdown` 文件，每份最多 1 MiB。默认跳过隐藏路径。显式选中归档后才会进入 `.codex/project/`，例如 `api/.codex/project/decisions/说明.md`。不会进入 `.codex/output/` 或读取 `.codex` 本层文件。两种来源都跳过链接、嵌套登记根、`node_modules`、`vendor`、`dist`、`build`、`target`、`venv`、`__pycache__` 和疑似凭据。文档全文保存，关联相对路径和内容摘要。同一文件的内容改变后再次导入，会在原主题下增加待审修订。删除文件不会删除历史记录。
+- 仅在显式选择会话时读取当前 Linux 或 WSL 用户 `$CODEX_HOME` 下的 `sessions`、`archived_sessions` 中的 JSONL，未设置时用 `~/.codex`。首行 `session_meta` 和后续工作目录都必须属于本次登记根。跨根、目录不存在、损坏或单行超过 8 MiB 的会话整份跳过。Windows 桌面端读取 WSL 内的会话，无法自动归属 Windows 原生路径。
+- 采用 `capture` 规则提取决定、修正、经验和建议等用户原句。跳过助手回答、工具输出、宿主指令和明确要求不记录的发言。按项目对规范化原句去重。保留输入摘要、事件行号和发言内行号。`file_id` 是会话文件相对 `CODEX_HOME` 的路径按 UTF-8 计算 SHA-256 的前 16 位十六进制字符。记录不含原始会话文件名和完整会话标识。
 
 过滤只能识别部分敏感信息。确认前请检查所选来源，留意本地备份、导出和助手检索都可能包含导入内容。若结果为零，先核对是否指向真实项目目录、会话中记录的工作目录是否仍存在，以及资料是否已经导入。默认的 `@example` 只有示例配置文件。
 

@@ -24,8 +24,20 @@ class PreviewChanged(ValueError):
     """来源或目标与用户预览时不一致，必须重新预览。"""
 
 
-def _files(base, suffixes, counts, *, roots=None, project=None):
-    """跳过隐藏目录、依赖、构建物、链接和其他登记根。打开文件时仍逐级拒绝链接。"""
+def source_names(source):
+    """旧的 both 仍只包含普通文档和会话，归档需要明确选择。"""
+    if source == "both":
+        return {"markdown", "codex"}
+    if source == "all":
+        return {"markdown", "codex", "archive"}
+    names = set(source.split(","))
+    if not names <= {"markdown", "codex", "archive"}:
+        raise ValueError("来源可选 markdown、codex、archive 或它们的逗号组合，也可以用 both 或 all")
+    return names
+
+
+def _files(base, suffixes, counts, *, roots=None, project=None, archives=False):
+    """跳过依赖、构建物、链接和其他登记根。仅按需进入 .codex/project。"""
     def unreadable(_):
         """无法进入的目录计入跳过数，避免把无权限误报成完整扫描。"""
         counts["skipped"] += 1
@@ -35,10 +47,17 @@ def _files(base, suffixes, counts, *, roots=None, project=None):
             dirs.clear()
             counts["skipped"] += 1
             continue
-        dirs[:] = sorted(d for d in dirs if not d.startswith((".", "~")) and d.casefold() not in _EXCLUDED)
+        relative = Path(folder).relative_to(base)
+        if relative.name == ".codex":
+            # 不处理 .codex 本层文件，也不进入 sessions、output 或其他兄弟目录。
+            dirs[:] = ["project"] if "project" in dirs else []
+            continue
+        allow_codex = archives and ".codex" not in relative.parts
+        dirs[:] = sorted(d for d in dirs if (allow_codex and d == ".codex")
+                         or (not d.startswith((".", "~")) and d.casefold() not in _EXCLUDED))
         for name in sorted(names):
             if not name.startswith((".", "~")) and name.casefold().endswith(suffixes):
-                yield (Path(folder) / name).relative_to(base).as_posix()
+                yield (relative / name).as_posix()
 
 
 def _user_message(event, payload):
@@ -101,10 +120,15 @@ def _collect(brain, roots, source, counts):
     """仅保留文档摘要和待审原句，避免将整个项目或完整对话装入内存。"""
     items = {}
     root, project = brain.root, brain.project
-    if source in ("markdown", "both"):
-        for path in _files(root, (".md", ".markdown"), counts, roots=roots, project=project):
+    selected = source_names(source)
+    if selected & {"markdown", "archive"}:
+        for path in _files(root, (".md", ".markdown"), counts, roots=roots, project=project,
+                           archives="archive" in selected):
+            origin = "archive" if ".codex" in path.split("/") else "markdown"
+            if origin not in selected:
+                continue
             try:
-                proof, data = evidence._snapshot(root, path, None, None, roots)
+                proof, data = evidence._snapshot(root, path, None, None, roots, allow_archive=origin == "archive")
                 if not data.decode("utf-8-sig").strip():
                     raise ValueError("空文档")
             except (OSError, ValueError):
@@ -112,9 +136,9 @@ def _collect(brain, roots, source, counts):
                 continue
             topic = "markdown-" + sha256(f"{root}\n{path}".encode()).hexdigest()
             items[topic] = dict(topic=topic, title=path[-240:], kind="document",
-                                source=dict(type="file", origin="markdown", root=str(root), **proof))
+                                source=dict(type="file", origin=origin, root=str(root), **proof))
 
-    if source in ("codex", "both"):
+    if "codex" in selected:
         home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
         for name in ("sessions", "archived_sessions"):
             base = home / name
@@ -141,11 +165,10 @@ def _collect(brain, roots, source, counts):
 
 def initialize(brain, source, confirm=None):
     """按相同范围重新扫描，只有摘要匹配时才将候选和索引一起提交。"""
-    if source not in ("markdown", "codex", "both"):
-        raise ValueError("请选择资料来源")
     with brain.db() as conn:
         roots = database.roots(conn)
-    counts = dict(project=brain.project, source=source, markdown=0, codex=0, duplicates=0, skipped=0, stored=0)
+    counts = dict(project=brain.project, source=source, markdown=0, archive=0, codex=0,
+                  duplicates=0, skipped=0, stored=0)
     items = _collect(brain, roots, source, counts)
     # 摘要绑定项目、目录、来源和确切资料，控制台及桌面端都无需保存预览文件。
     digest = sha256(json.dumps([brain.project, str(brain.root), source]).encode())
@@ -187,7 +210,8 @@ def initialize(brain, source, confirm=None):
             for item in items.values():
                 proof = item["source"]
                 if proof["type"] == "file":
-                    current, raw = evidence._snapshot(brain.root, proof["path"], None, None, roots)
+                    current, raw = evidence._snapshot(brain.root, proof["path"], None, None, roots,
+                                                      allow_archive=proof["origin"] == "archive")
                     if current["sha256"] != proof["sha256"]:
                         raise PreviewChanged()
                     item["body"] = raw.decode("utf-8-sig")

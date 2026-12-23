@@ -57,7 +57,8 @@ def _proof(raw):
         return {"type": kind, "line": raw["line"], "sha256": digest}
     if kind != "file":
         raise ValueError
-    _parts(raw["path"])
+    # 这里只校验交换文件中的相对定位，不根据外部记录打开本机文件。
+    _parts(raw["path"], allow_archive=True)
     start, end, commit = raw["start"], raw["end"], raw.get("commit")
     if start is not None or end is not None:
         if type(start) is not int or type(end) is not int or not 1 <= start <= end:
@@ -131,7 +132,7 @@ def export_file(brain, path):
                 # 自动投影和本地初始化记录可能包含本机路径。整条排除并报告，禁止改写正文。
                 # 原生手工记录及其他校验失败仍按原规则拒绝整个导出。
                 source = row["evidence"]
-                automatic = source.get("snapshot") or source.get("origin") in ("markdown", "codex")
+                automatic = source.get("snapshot") or source.get("origin") in ("markdown", "archive", "codex")
                 if automatic and any(_ABSOLUTE.search(row[k]) for k in _FIELDS):
                     skipped += 1
                     continue

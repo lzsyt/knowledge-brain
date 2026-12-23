@@ -42,6 +42,7 @@ namespace KnowledgeBrain
             public string project { get; set; }
             public string source { get; set; }
             public int markdown { get; set; }
+            public int archive { get; set; }
             public int codex { get; set; }
             public int duplicates { get; set; }
             public int skipped { get; set; }
@@ -92,6 +93,7 @@ namespace KnowledgeBrain
             Find<Button>("OpenService").Click += delegate { Find<RadioButton>("ServiceTab").IsChecked = true; };
             Find<Button>("OpenInit").Click += delegate { Find<RadioButton>("InitTab").IsChecked = true; };
             Find<CheckBox>("UseMarkdown").Click += delegate { ResetPreview(); };
+            Find<CheckBox>("UseArchive").Click += delegate { ResetPreview(); };
             Find<CheckBox>("UseCodex").Click += delegate { ResetPreview(); };
             Find<Button>("OpenWrite").Click += delegate { Find<RadioButton>("WriteTab").IsChecked = true; };
 
@@ -281,6 +283,7 @@ namespace KnowledgeBrain
             previewDigest = null;
             Find<Button>("ApplyButton").IsEnabled = false;
             Find<Button>("PreviewButton").IsEnabled = Find<CheckBox>("UseMarkdown").IsChecked == true ||
+                                                     Find<CheckBox>("UseArchive").IsChecked == true ||
                                                      Find<CheckBox>("UseCodex").IsChecked == true;
             Find<TextBlock>("InitSummary").Text = "预览不会写入知识库";
             Find<TextBlock>("InitDetails").Text = "只在本机检查所选来源。确认前请核对项目和目录。";
@@ -290,9 +293,14 @@ namespace KnowledgeBrain
         private async Task InitializeAsync(bool apply)
         {
             bool markdown = Find<CheckBox>("UseMarkdown").IsChecked == true;
+            bool archive = Find<CheckBox>("UseArchive").IsChecked == true;
             bool codex = Find<CheckBox>("UseCodex").IsChecked == true;
-            if ((!markdown && !codex) || (apply && String.IsNullOrEmpty(previewDigest))) return;
-            string source = markdown ? (codex ? "both" : "markdown") : "codex";
+            if ((!markdown && !codex && !archive) || (apply && String.IsNullOrEmpty(previewDigest))) return;
+            var sources = new List<string>();
+            if (markdown) sources.Add("markdown");
+            if (codex) sources.Add("codex");
+            if (archive) sources.Add("archive");
+            string source = String.Join(",", sources);
             string input = source + (apply ? " " + previewDigest : "") + "\n";
             ResetPreview();
             Feedback(apply ? "正在核对来源并建立本地索引…" : "正在检查所选来源，尚未写入…");
@@ -308,14 +316,15 @@ namespace KnowledgeBrain
                 Feedback("已写入 " + data.stored + " 条，跳过 " + data.duplicates + " 条重复记录。", "Good");
                 return;
             }
-            int total = data.markdown + data.codex;
-            Find<TextBlock>("InitSummary").Text = "预计新增 " + total + " 条    ·    文档 " + data.markdown +
-                                                 " 份    ·    用户原句 " + data.codex + " 条";
+            int total = data.markdown + data.archive + data.codex;
+            Find<TextBlock>("InitSummary").Text = "预计新增 " + total + " 条    ·    普通文档 " + data.markdown +
+                                                 " 份    ·    归档 " + data.archive + " 份    ·    用户原句 " + data.codex + " 条";
             string details = "重复 " + data.duplicates + " 条，跳过 " + data.skipped + " 个文件或目录。";
             if (data.examples != null && data.examples.Length > 0)
                 details += "\n文档示例    " + String.Join("、", data.examples);
             if (total == 0)
-                details += "\n请检查所选目录和资料来源，或确认资料是否已全部导入。";
+                details += Value("RootBox") == "@example" ? "\n示例目录只有配置文件，请在左侧登记自己的项目目录。" :
+                           "\n请检查所选目录和资料来源，或确认资料是否已全部导入。";
             Find<TextBlock>("InitDetails").Text = details;
             previewDigest = data.preview;
             Find<Button>("ApplyButton").IsEnabled = total > 0 && !String.IsNullOrEmpty(previewDigest);

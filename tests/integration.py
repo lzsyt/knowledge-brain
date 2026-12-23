@@ -41,10 +41,10 @@ def check_init(root, checks):
                dict(type="event_msg", payload=dict(type="user_message", message=note))]
     (home / "sessions" / "demo.jsonl").write_text("".join(json.dumps(e) + "\n" for e in entries))
     with patch.dict(os.environ, CODEX_HOME=str(home)):
-        def cli(*args):
+        def cli(*args, source="both", answer=""):
             """走实际 import 命令，确认旧交换文件选项与新来源不能混用。"""
             return subprocess.run(["./full", "import", "--project", project, "--root", str(root),
-                                   "--source", "both", *args], capture_output=True, text=True, timeout=10)
+                                   "--source", source, *args], input=answer, capture_output=True, text=True, timeout=10)
 
         preview = json.loads(cli().stdout)
         digest = preview["preview"]
@@ -87,6 +87,23 @@ def check_init(root, checks):
             doc.write_text(text)
             initialize(brain, "markdown", initialize(ro, "markdown")["preview"])
         checks["init_revisions"] = [row["version"] for row in brain.history(record["topic"])] == [3, 2, 1]
+
+        # 验证已登记项目的交互流程。回车、拒绝和输入结束均不写入，只有肯定答复才提交。
+        archive = root / ".codex/project/回放.md"
+        archive.parent.mkdir(parents=True)
+        archive.write_text("签收回执按月汇总。")
+        checks["init_old_sources"] = json.loads(cli().stdout)["archive"] == 0
+        checks["init_exclusive_confirm"] = cli("--confirm", digest, "--interactive").returncode == 2
+        before = brain.pending()
+        cancelled = [cli("--interactive", source="archive", answer=value) for value in ("", "\n", "n\n")]
+        checks["init_cancel"] = (all(r.returncode == 0 and "已取消" in r.stderr for r in cancelled)
+                                 and brain.pending() == before)
+        applied = cli("--interactive", source="codex,archive", answer="y\n")
+        checks["init_interactive"] = applied.returncode == 0 and "已写入 1 条" in applied.stderr
+        found = brain.search("签收回执按月汇总", category="document")["hits"][0]
+        checks["init_archive"] = (found["evidence"]["path"] == ".codex/project/回放.md"
+                                  and found["verification"]["status"] == "match")
+        checks["init_no_new"] = "没有新增记录" in cli("--interactive", source="all").stderr
 
 
 def run(root):

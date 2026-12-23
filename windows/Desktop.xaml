@@ -361,6 +361,9 @@
                                 <CheckBox x:Name="UseMarkdown" Content="项目 Markdown 文档" IsChecked="True" FontWeight="SemiBold"/>
                                 <TextBlock Text="读取此目录下的 README、AGENTS 和其他 Markdown 文件，跳过隐藏目录和常见构建产物。"
                                            Margin="20,5,0,18" Style="{StaticResource Caption}"/>
+                                <CheckBox x:Name="UseArchive" Content="项目归档 Markdown" FontWeight="SemiBold"/>
+                                <TextBlock Text="只读取项目及其子目录中 .codex/project/ 下的 Markdown 归档，跳过其他隐藏文件。"
+                                           Margin="20,5,0,18" Style="{StaticResource Caption}"/>
                                 <CheckBox x:Name="UseCodex" Content="Codex 历史会话" FontWeight="SemiBold"/>
                                 <TextBlock Text="从当前 WSL 用户的 Codex 会话中提取项目相关的用户原句。跳过助手回答和工具输出。"
                                            Margin="20,5,0,18" Style="{StaticResource Caption}"/>

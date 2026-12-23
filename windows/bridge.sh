@@ -36,7 +36,7 @@ case "$op" in
         if [[ "$op" == init ]]; then
             # 仅接受来源枚举和可选的预览摘要。没有摘要时只预览。
             read -r source digest
-            [[ "$source" =~ ^(markdown|codex|both)$ ]] || exit 65
+            [[ "$source" =~ ^(markdown|codex|archive)(,(markdown|codex|archive)){0,2}$ ]] || exit 65
             if [[ -n "$digest" ]]; then
                 [[ "$digest" =~ ^[a-f0-9]{64}$ ]] || exit 65
                 exec ./full import --project "$project" --root "$root" --source "$source" --confirm "$digest"

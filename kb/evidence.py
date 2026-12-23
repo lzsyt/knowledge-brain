@@ -40,12 +40,19 @@ def sensitive(text):
             or bool(_PRIVATE.search(unicodedata.normalize("NFKC", text))))
 
 
-def _parts(path):
-    """只接受普通的项目相对路径，禁用隐藏文件、密钥文件和路径控制字符。"""
+def _parts(path, *, allow_archive=False):
+    """仅归档导入与相应核验允许一层 .codex/project，其余分量仍逐个检查。"""
     if not isinstance(path, str) or not path or len(path) > 1024 or "\\" in path or ":" in path:
         raise ValueError("证据路径无效")
     parts = path.split("/")
-    if (sensitive(path) or any(not p or p.startswith((".", "~")) or _SENSITIVE_PATH.search(p) for p in parts)
+    checked = parts
+    if allow_archive and ".codex" in parts:
+        index = parts.index(".codex")
+        if (index + 2 >= len(parts) or parts[index + 1] != "project"
+                or not path.casefold().endswith((".md", ".markdown"))):
+            raise ValueError("只接收 .codex/project 下的 Markdown 归档")
+        checked = parts[:index] + parts[index + 1:]
+    if (sensitive(path) or any(not p or p.startswith((".", "~")) or _SENSITIVE_PATH.search(p) for p in checked)
             or any(unicodedata.category(ch).startswith("C") for ch in path)):
         raise ValueError("证据路径不在允许范围")
     return parts
@@ -122,9 +129,9 @@ def _bounds(start, end):
     return start, end
 
 
-def _snapshot(root, path, start, end, roots):
+def _snapshot(root, path, start, end, roots, *, allow_archive=False):
     """在同一次安全读取中获取文件及证据，公开核验接口只返回摘要。"""
-    parts = _parts(path)
+    parts = _parts(path, allow_archive=allow_archive)
     base = Path(root)
     directory = base.joinpath(*parts[:-1])
     if roots is not None:
@@ -174,7 +181,8 @@ def verify(root, evidence, *, roots=None):
             raise ValueError("无效的证据基准")
         if "root" in evidence and str(root) != evidence["root"]:
             raise ValueError("已采集证据的项目根目录不一致")
-        current, _ = _snapshot(root, evidence["path"], start, end, roots)
+        current, _ = _snapshot(root, evidence["path"], start, end, roots,
+                               allow_archive=evidence.get("origin") == "archive")
     except FileNotFoundError:
         return {"status": "missing", "reason": "文件或项目目录已缺失"}
     except (OSError, TypeError, ValueError, KeyError, AttributeError):

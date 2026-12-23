@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from kb import evidence
 from kb.initialize import _collect
 
 
@@ -69,6 +70,52 @@ class InitSources(unittest.TestCase):
         self.assertEqual([r["title"] for r in rows], ["AGENTS.md", "docs/历史.MARKDOWN"])
         self.assertTrue(all("body" not in row for row in rows))
         self.assertGreaterEqual(self.stats["skipped"], 7)
+
+    def test_project_archives(self):
+        """仅显式选择的归档可进入 .codex/project，允许同根内的子仓，排除其他隐藏路径。"""
+        allowed = [".codex/project/说明.md", "api/.codex/project/decisions/说明.MARKDOWN"]
+        for name in allowed + ["README.md", ".codex/README.md", ".codex/project.md", ".codex/project/a.json",
+                               ".codex/output/README.md", ".codex/project/.hidden/a.md", ".codex/project/tokens.md",
+                               ".codex/project/.codex/project/deep.md", ".hidden/.codex/project/a.md",
+                               "other/.codex/project/README.md", "build/.codex/project/README.md"]:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("业务模块的验收记录。")
+        (self.root / ".codex/project/linked.md").symlink_to(self.root / "README.md")
+        (self.root / ".codex/project/unsafe.md").write_text("password=sample-fixture")
+        self.session("demo.jsonl", self.meta, message(self.note))
+        self.assertEqual([r["title"] for r in self.collect("archive")], allowed)
+        self.assertEqual([r["title"] for r in self.collect("both")], ["README.md", self.note])
+        self.assertEqual([r["title"] for r in self.collect("codex,archive")], allowed + [self.note])
+        self.assertEqual(len(self.collect("all")), 4)
+        with self.assertRaises(ValueError):
+            self.collect("codex,unknown")
+        # 普通手动证据入口不能因为新来源而获得读取隐藏目录的能力。
+        with self.assertRaises(ValueError):
+            evidence.capture(self.root, allowed[0])
+
+    def test_archive_evidence(self):
+        """原始归档可以核验，路径穿越、后续换链或登记给其他项目后不可再核验。"""
+        folder = self.root / ".codex/project"
+        folder.mkdir(parents=True)
+        doc = folder / "intro.md"
+        doc.write_text("最初方案。")
+        proof = self.collect("archive")[0]["source"]
+        self.assertEqual(evidence.verify(self.root, proof, roots=self.roots)["status"], "match")
+        for name in [".codex/project/../intro.md", ".codex/output/x.md", ".codex/project/a.json",
+                     ".codex/project/.env.md", ".codex/project/.codex/project/a.md", ".git/project/x.md"]:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                evidence._parts(name, allow_archive=True)
+        doc.write_text("调整后的方案。")
+        self.assertEqual(evidence.verify(self.root, proof, roots=self.roots)["status"], "changed")
+        self.roots["other"].append(str(folder))
+        self.assertEqual(self.collect("archive"), [])
+        self.assertEqual(evidence.verify(self.root, proof, roots=self.roots)["status"], "unavailable")
+        self.roots["other"].pop()
+        folder.rename(self.base / "moved")
+        folder.symlink_to(self.base / "moved")
+        self.assertEqual(self.collect("archive"), [])
+        self.assertEqual(evidence.verify(self.root, proof, roots=self.roots)["status"], "unavailable")
 
     def test_user_only(self):
         """两种事件去重，隔离助手、工具、指令、敏感内容、拒绝记录和私人文件名。"""

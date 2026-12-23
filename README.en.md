@@ -4,6 +4,40 @@
 
 [中文](README.md) · [v4.1.0 downloads](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.0) · [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
+## Import your knowledge after cloning
+
+On Ubuntu 24.04 x86_64 or Ubuntu in WSL2, run these commands in the **Knowledge Brain checkout**. Set `KB_ROOT` to **your own project**, where you use Codex. The engine manages a private PostgreSQL instance and keeps its data under `local/main` in the checkout. No separate database account is required.
+
+**1. Update and start the engine.** Use the `main` branch and check the [Ubuntu requirements](#choose-your-client). If the previous instance is running, run `./full stop` when it is safe to interrupt clients so the next start loads the new code.
+
+```bash
+git pull --ff-only &&
+chmod 700 . &&
+./full setup &&
+./full start
+```
+
+**2. Register your project and preview the import.** Replace the ID and absolute project path. Type `y` to save candidates after reviewing counts and sample paths. Press Enter to cancel.
+
+```bash
+export KB_PROJECT=my-app
+export KB_ROOT="$HOME/src/my-app"
+./full register &&
+./full import --source codex,archive --interactive
+```
+
+- `codex,archive` extracts matching user statements from local Codex sessions and imports Markdown under `.codex/project/` at the project root and in its subdirectories. No separate archive registration is needed.
+- `all` also includes regular Markdown such as `README.md`, `AGENTS.md` and files under `docs/`. Individual sources are `codex`, `archive` and `markdown`.
+
+**3. Verify the import.** Use your own search term in the same terminal.
+
+```bash
+./full pending
+printf '%s\n' '{"query":"message queue"}' | ./full search
+```
+
+Candidates are immediately searchable. Repeated imports skip unchanged records. Only matching user statements are extracted. Filters can miss private data. See the [source and privacy rules](docs/guide.zh-CN.md#初始化本地知识). The published v4.1.0 downloads predate this feature.
+
 ## The new design passed testing. Is it live?
 
 > “Why did we switch to a queue? Now that the downstream service is back, can we go back to synchronous delivery?”
@@ -56,27 +90,7 @@ Run `wsl -l -v` to check the distribution name and WSL version. Follow [Microsof
 
 Register a project using **登记项目**. The default `@example` means the engine’s `examples` directory. You can enter a Linux project root such as `/mnt/c/src/project`. Use **记录知识** to save a draft and **搜索知识** to search and inspect evidence. Advanced operations use the CLI in the same WSL directory. See the [Windows notes](windows/README.md).
 
-## Initialize a project from local sources
-
-This feature requires the engine built from this source tree. The published v4.1.0 downloads predate it. Registration alone never scans files or conversations. In a matching Windows build, select **初始化本地知识** after registering your own WSL project. Markdown is selected by default. Use **预览导入范围** to preview, then **确认导入** to import.
-
-From the engine directory on Ubuntu or WSL, replace the project ID and path before running these commands.
-
-```bash
-./full start
-export KB_PROJECT=my-project KB_ROOT=/absolute/path/to/my-project
-./full register
-./full import --source markdown
-```
-
-Choose `markdown` for project documents, `codex` for matching user statements from local Codex sessions, or `both`. Review the counts and sample paths. Keep the same source and replace the placeholder with the returned `preview` value.
-
-```bash
-./full import --source markdown --confirm '<preview>'
-./full pending
-```
-
-The importer checks the selected root, skips duplicates and creates searchable candidates. Session collection is opt-in and uses the Linux user's `CODEX_HOME` (default `~/.codex`). It ignores assistant replies, tool output and sessions spanning multiple registered roots. Filters can miss private data. Only import sources you trust. See the [source and privacy rules](docs/guide.zh-CN.md#初始化本地知识).
+In a matching desktop and engine build from this checkout, select **初始化本地知识** to choose regular Markdown, project archives or Codex history. Only regular Markdown is selected by default. Use **预览导入范围** to preview, then **确认导入** to import.
 
 ## Record a decision and use it from MCP
 
