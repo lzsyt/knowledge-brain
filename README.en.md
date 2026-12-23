@@ -1,8 +1,28 @@
 # Knowledge Brain · VFull 4.1
 
-Local project memory for coding assistants. Ask why a team replaced a synchronous call with a queue. Trace the decision, read the prior revision and check whether the cited lines still match the file on disk.
+**Pick up the next coding session where the last one left off.** Knowledge Brain keeps decisions, review notes and file references on your machine. Codex and other MCP clients can look them up across sessions.
 
 [中文](README.md) · [v4.1.0 downloads](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.0) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## The new design passed testing. Is it live?
+
+> “Why did we switch to a queue? Now that the downstream service is back, can we go back to synchronous delivery?”
+
+The [bundled demo](tests/demo.py) gives the assistant two revisions of one decision to inspect.
+
+| Question | Evidence the assistant can check |
+| --- | --- |
+| Why change the design? | A short outage interrupted synchronous delivery. The team tested replay and chose a local outbox with queued retries. |
+| Can we rely on the old decision? | The synchronous approach was superseded. `history` keeps its original rationale and the review that replaced it. |
+| What is running in production? | `read` can verify `mode=outbox` on [line 2 of delivery.ini](examples/delivery.ini#L2). Confirming production still requires deployment records or runtime evidence. |
+
+That gives you a concrete test before changing the code. **If the service goes offline again, where will undelivered messages wait, and what prevents duplicate processing when it recovers?**
+
+## How a new request picks up project history
+
+1. **Recall past decisions automatically.** Once configured and enabled in Codex, the [`UserPromptSubmit` hook](kb/hook.py) searches the current project when you submit a relevant prompt. It returns up to three revision IDs with versions and statuses. The assistant can fetch the evidence it needs.
+2. **Keep the reasoning with the change.** Record task progress, decisions and test results under one topic. Link specific lines in a file. Review drafts, preserve superseded revisions and check warnings for changed or missing sources and conflicting conclusions.
+3. **Continue in another client.** Save what you finished and what still needs checking. A fresh session can retrieve that record. The author has connected Codex and ChatGPT on the web to the same project memory in a private setup. The public release provides local MCP. Web clients require a separately configured connection.
 
 ## Choose your client
 
@@ -62,6 +82,12 @@ args = ["mcp", "demo-app", "/home/alex/knowledge-brain-4.1/examples"]
 A native Windows client can use `wsl.exe` as its command with arguments `["--distribution", "Ubuntu", "--exec", "/home/alex/knowledge-brain-4.1/full", "mcp", "demo-app", "/home/alex/knowledge-brain-4.1/examples"]`. Linux clients supporting MCPB can use the [bundle](mcpb/README.md). The MCP Registry name is `io.github.lzsyt/knowledge-brain`.
 
 Each local stdio process exposes three read-only tools bound to one project. Use `search` to find relevant decisions, `read` to check a revision and `history` to retrieve the `revisions` of a topic. Treat historical records as evidence, never as authorization. Remote-only web clients need their own controlled connection.
+
+## Did the assistant find the right revision?
+
+Run `./full check` to repeat the [synthetic evaluation](tests/independent41.py). In one local v4.1.0 run, the prompt hook ranked the target revision first for **22 of 24** Chinese, English and mixed-language prompts and within the top three for **all 24**. None of 10 unrelated prompts triggered a suggestion.
+
+This measures retrieval of a known revision. Test your own historical questions and verify whether each result still applies.
 
 ## Data and verification
 
