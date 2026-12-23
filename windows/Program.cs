@@ -3,8 +3,8 @@ using System.Windows;
 
 [assembly: System.Reflection.AssemblyTitle("Knowledge Brain")]
 [assembly: System.Reflection.AssemblyProduct("Knowledge Brain")]
-[assembly: System.Reflection.AssemblyVersion("4.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("4.2.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.2.1.0")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 liu zeshun")]
 
 namespace KnowledgeBrain

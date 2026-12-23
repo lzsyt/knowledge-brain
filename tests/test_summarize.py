@@ -50,6 +50,8 @@ class SummaryTests(unittest.TestCase):
             self.assertEqual(summarize.generate([]), [])
             self.assertEqual(summarize.generate([{"user": "你好，今天辛苦啦！", "assistant": "不客气。"}]), [])
             for role, message in [("user", "不要记录下面的提案"), ("assistant", "token=synthetic"),
+                                  ("user", "请不要保留本次对话。我们决定订单通知采用消息队列。"),
+                                  ("user", "这次聊天不要留档。我们决定订单通知采用消息队列。"),
                                   ("user", "测" * 10923)]:
                 self.assertEqual(summarize.generate([{**DISCUSSION[0], role: message}]), [])
             with self.assertRaises(ValueError):
@@ -107,7 +109,88 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("用户回应　同意", note["body"])
         self.assertIn("助手　推荐支付", note["quote"])
         self.assertIn("用户　同意", note["quote"])
+        self.assertNotIn("statement", note)
         self.assertEqual(self._fixed(AGREEMENT[1:]), [])
+
+    def test_smart_source(self):
+        """可归档内容只来自明确的用户原句，助手推测不进入自动正文。"""
+        for statement in ("我们决定通知服务使用独立队列。", "实测批处理缩短了锁等待时间。",
+                          "订单通知走消息队列，支付校验保持同步。", "以后消息通知统一走异步队列。",
+                          "更正，图片缓存改为保留十天。"):
+            note, = self._fixed([{"user":statement, "assistant":"建议保留一个月。"}])
+            self.assertEqual(note["statement"], statement)
+        for text in ("以下仅作假设。我们决定订单通知采用同步请求。",
+                     "我们决定订单通知采用同步请求。只是举例，尚未定稿。",
+                     "我们没有同意采用同步校验。", "我们决定订单使用同步校验。这条不算，等评审再定。",
+                     "更正，订单通知改为同步请求。仅测试环境，生产不变。",
+                     "我们决定采用同步模式，联系人 123-4567-8901。",
+                     "我们决定制品目录采用：/home/test/payment/内部资料。",
+                     "我们决定将结论发送到 qa-only@example.invalid。",
+                     "是否采用缓存策略？", "你觉得订单通知应该采用哪个方案？"):
+            notes = self._fixed([{"user":text, "assistant":"我们决定采用同步请求。"}])
+            self.assertFalse(any(n.get("statement") for n in notes), text)
+
+    def test_smart_subject(self):
+        """明确撤销和纠正仍指向原来的对象，相关但不同的对象分开保存。"""
+        for text in ("我们决定订单通知用异步队列。","更正，订单通知改为同步请求。",
+                     "取消订单通知的异步队列方案。","撤销订单通知采用异步队列的决定。"):
+            self.assertEqual(summarize.subject(text), "订单通知")
+        self.assertEqual(summarize.subject("我们决定退款订单通知采用同步请求。"), "退款订单通知")
+
+    def test_unresolved_intent(self):
+        """推荐、无问号的提问、指代不明和备选项既不能直接归档，也不能清掉同批原决定。"""
+        prior = {"user": "我们决定订单通知采用消息队列。", "assistant": "收到。"}
+        for text in ("推荐订单通知改为同步请求。", "订单通知改为同步请求怎么样",
+                     "订单通知改为同步请求会不会影响性能", "更正，订单通知改为你说的方案。",
+                     "订单通知改为同步请求，是不是更好", "请确认订单通知采用消息队列",
+                     "之前订单通知采用什么队列", "我们决定采用这个方案，因为成本低。",
+                     "为什么订单通知采用消息队列", "请列出订单通知采用消息队列的优缺点。",
+                     "推荐取消订单通知的消息队列方案。", "我们决定采用这个方案。",
+                     "更正，订单通知改为这个方案。", "我们决定订单通知采用异步队列或同步请求。",
+                     "我们决定订单通知采用 A 还是 B。", "Why did we decide to use Kafka"):
+            with self.subTest(text=text):
+                turn = {"user": text, "assistant": "收到。"}
+                self.assertFalse(any(n.get("statement") for n in self._fixed([turn])))
+                notes = self._fixed([prior, turn])
+                self.assertEqual([n["statement"] for n in notes if n.get("statement")], [prior["user"]])
+        for text in ("我们决定校验和采用异或运算。", "我们决定推荐服务采用独立队列。",
+                     "我们决定采用按位或计算权限。", "我们决定订单数小于或等于零时拒绝提交。"):
+            note, = self._fixed([{"user": text, "assistant": "收到。"}])
+            self.assertEqual(note["statement"], text)
+
+    def test_separate_claims(self):
+        """并列规则分别对齐主题，理由留在原文中，更正任一主题都不能清掉另一项。"""
+        for end in ("保持同步。", "仍走同步。", "必须同步。", "保持同步，因为不能重复扣款。"):
+            full = "我们决定订单通知采用消息队列，支付校验" + end
+            first, second = summarize.clauses(full)
+            self.assertEqual(first + "，" + second, full)
+            self.assertEqual([summarize.subject(t) for t in (first,second)], ["订单通知","支付校验"])
+            for change in ("更正，订单通知改为同步请求。", "更正，支付校验改为异步队列。"):
+                notes = self._fixed([{"user":t,"assistant":"收到。"} for t in (full,change)])
+                self.assertEqual([n.get("statement") for n in notes], [full,change])
+        for single in ("我们决定使用消息队列，避免请求超时。", "更正，订单通知改为同步请求。"):
+            self.assertEqual(summarize.clauses(single), [single])
+
+    def test_adjacent_limits(self):
+        """紧邻的范围和澄清不能被提炼丢掉，局部更改不能挤掉同批的整体规则。"""
+        prior = {"user": "我们决定订单通知采用消息队列。", "assistant": "收到。"}
+        for text in ("只在沙盒生效。", "仅限测试环境。", "刚才只是举例，实际还没决定。",
+                     "刚才的决定只在测试环境生效。", "上述决定仅限测试环境。"):
+            with self.subTest(text=text):
+                for turns in ([dict(prior, user=prior["user"] + text)],
+                              [prior, {"user": text, "assistant": "收到。"}]):
+                    self.assertFalse(any(n.get("statement") for n in self._fixed(turns)))
+        scoped = {"user": "更正，订单通知改为同步请求，仅限测试环境，生产不变。", "assistant": "收到。"}
+        self.assertFalse(any(n.get("statement") for n in self._fixed([scoped])))
+        notes = self._fixed([prior, scoped])
+        self.assertIn(prior["user"], [n["title"] for n in notes])
+        self.assertFalse(any(n.get("statement") == scoped["user"] for n in notes))
+
+    def test_retracted_in_batch(self):
+        """同一批次有明确回撤，不能在处理上一轮时先把结论自动投放。"""
+        for text in ("上一条不算，等评审再定。", "这条作废。", "撤回上一条决定。"):
+            notes = self._fixed([DECISIONS[0], {"user":text, "assistant":"好的。"}])
+            self.assertFalse(any(n.get("statement") for n in notes), text)
 
     def test_similar_topics(self):
         """退款订单通知的更正不覆盖订单通知。"""

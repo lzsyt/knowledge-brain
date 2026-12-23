@@ -18,6 +18,7 @@ _BUDGET = 1.4
 _STATUS = {
     "candidate": "待审，请核对原始证据",
     "confirmed": "曾获确认，请核实现行范围",
+    "archived": "智能归档，未经人工审核，请核对原始依据",
     "conflict": "存在冲突，请核对双方依据",
     "changed": "依据已变化，需复核",
     "missing": "依据缺失，需复核",
@@ -105,14 +106,15 @@ def declined(prompt):
 def capture_declined(text):
     """新旧采集入口使用同一拒绝规则，处理跨行、全角字符和英语弯引号。"""
     text = unicodedata.normalize("NFKC", text).replace("’", "'")
-    if re.search(r"(?:(?:不要|不许|不准|别|禁止|勿|无需|不必|不用|不想|不希望|停止|取消|关闭|跳过)"
-                 r".{0,16}|不(?:再|予|做|进行|允许)?)"
-                 r"(?:采集|收集|收录|归档|存档|记录|保存|存储|记住|留存|入库|提炼|记忆)",
+    if re.search(r"(?:(?:不要|不许|不准|别|禁止|勿|无需|不必|不用|不想|不希望|停止|取消|关闭|跳过|"
+                 r"拒绝|不同意|不需要)"
+                 r".{0,16}|不(?:再|予|做|进行|允许|应(?:该)?|得)?(?:被)?)"
+                 r"(?:采集|收集|收录|归档|存档|留档|记录|保存|保留|存储|记住|留存|入库|提炼|记忆)",
                  "".join(text.split())):
         return True
     return bool(re.search(
         r"\b(?:do not|don't|never|stop|no|avoid|skip|without)\b.{0,32}"
-        r"\b(?:archiv|collect|logging|log\b|captur|sav|record|retain|remember|memor|stor(?:e|ing|age))",
+        r"\b(?:archiv|collect|logging|log\b|captur|sav|record|retain|keep\b|remember|memor|stor(?:e|ing|age))",
         " ".join(text.split()), re.I))
 
 

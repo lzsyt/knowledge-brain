@@ -252,7 +252,7 @@ def fusion_status():
 
 
 def search(conn, project, query, limit=10, include_history=False, encode=None, mode='hybrid',
-           category='all', *, trace=None, confirmed_only=False):
+           category='all', *, trace=None, recallable_only=False):
     """严格限制项目与历史范围。关键词模式仅用全文，向量模式不借用关键词名次。"""
     if not isinstance(project, str) or not project.strip():
         raise ValueError('需要指定项目')
@@ -268,9 +268,9 @@ def search(conn, project, query, limit=10, include_history=False, encode=None, m
     terms = list(dict.fromkeys(tokens(query)))[:128]
     if not terms:
         return []
-    # 注入客户端的片段只来自已确认条目，先过滤再排名，避免待审占满前几名。
-    states = ['confirmed'] if confirmed_only else ['candidate', 'confirmed']
-    if include_history and not confirmed_only:
+    # 主动提示先排除待审项再排名。人工确认与智能归档保留各自的来源和状态。
+    states = ['confirmed', 'archived'] if recallable_only else ['candidate', 'confirmed', 'archived']
+    if include_history and not recallable_only:
         states.extend(['superseded', 'rejected', 'retired'])
     model, vec = (None, None) if mode == 'keyword' else _embedding(query, encode)
     size = max(64, limit * 4)

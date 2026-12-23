@@ -96,12 +96,15 @@ def _validate(project, item):
 
 def _record(row, project):
     """保留来源身份，只允许本地复核收紧可用范围，不能把候选或历史记录升为已确认。"""
-    if row["project"] != project or row["state"] not in _STATES:
+    if row["project"] != project or row["state"] not in _STATES | {"archived"}:
         raise ValueError
     source = row["evidence"]
     if source["type"] != "import":
         # 来源退役不能被本地待审状态覆盖。带快照的文件投影同样只交换摘要与修订号。
         state = source.get("state") if source.get("state") in _INACTIVE else row["state"]
+        # 交换格式沿用旧协议，接收端不继承本机的自动归档资格。
+        if state == "archived":
+            state = "candidate"
         proof = {"type": "codex", "ref": source["ref"]} if source.get("snapshot") else source
         source = dict(type="import", project=project, id=row["id"], version=row["version"],
                       state=state, created_at=row["created_at"].astimezone(timezone.utc).isoformat(),

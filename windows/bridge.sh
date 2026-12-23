@@ -16,12 +16,12 @@ dir=${dir%/}
 # 仅向新建目录解包。首次联网失败可重试 setup，绝不向已有安装覆盖解包。
 if [[ "$op" == install ]]; then
     if [[ -e "$dir" ]]; then
-        [[ -O "$dir" && -f "$dir/.desktop-4.2.0" ]] || exit 62
+        [[ -O "$dir" && -f "$dir/.desktop-4.2.1" ]] || exit 62
         cat >/dev/null
     else
         mkdir -m 700 -- "$dir" || exit 61
         tar -xzf - -C "$dir" --no-same-owner
-        touch "$dir/.desktop-4.2.0"
+        touch "$dir/.desktop-4.2.1"
     fi
 fi
 [[ -d "$dir" && -O "$dir" && $(stat -c %a "$dir") == 700 ]] || exit 61

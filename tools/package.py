@@ -8,7 +8,7 @@ from pathlib import Path
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE = "knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz"
+BUNDLE = "knowledge-brain-4.2.1-ubuntu-x86_64.tar.gz"
 # 默认不包含新增文件。运行环境、数据库、模型、日志、报告和任何本地配置均不参与打包。
 FILES = sorted("""
 .gitignore .gitattributes LICENSE README.en.md CONTRIBUTING.md THIRD_PARTY_NOTICES.md

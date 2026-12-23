@@ -151,10 +151,14 @@ class HookTests(unittest.TestCase):
     def test_capture_declined(self):
         """中文拒绝可跨行，英语允许弯引号，不能把正常的日志决策当成拒绝。"""
         for message in ["请勿收集本轮对话。", "这次聊天不要存档。", "请不要\n保存这次聊天。",
-                        "Please do not archive this conversation.", "Don’t save this."]:
+                        "请不要保留本次对话。我们决定订单通知采用消息队列。", "这次聊天不要留档。",
+                        "这轮对话不应该被归档。", "本轮请勿保\n留。", "不要把本次聊天记录在案。",
+                        "Please do not archive this conversation.", "Don’t save this.", "Don't keep this chat."]:
             self.assertTrue(hook.capture_declined(message), message)
         self.assertFalse(hook.capture_declined("我们决定订单请求统一记录耗时。"))
         self.assertFalse(hook.capture_declined("头像不再使用本地存储，统一改用对象存储。"))
+        self.assertFalse(hook.capture_declined("我们决定头像不应该使用本地存储。"))
+        self.assertFalse(hook.capture_declined("我们决定订单日志保留七天。"))
 
     def test_opt_out_before_scope(self):
         """用户拒绝优先，即使同一句里出现项目历史问题，也不解析目录或访问检索服务。"""
@@ -275,7 +279,7 @@ class RecallLoadTests(unittest.TestCase):
         rows = Brain.recall(fake, prompt, rerank=False)
         self.assertEqual([row["id"] for row in rows], [123])
         fake.search.assert_called_once_with(prompt, limit=5, mode="hybrid", include_history=True,
-                                            confirmed_only=False)
+                                            recallable_only=False)
 
 
 if __name__ == "__main__":

@@ -121,8 +121,8 @@ namespace KnowledgeBrain
                         break;
                 }
                 string hint = action == "install" ? "请核对 WSL2、Ubuntu 24.04、Python venv 和网络。可在安装目录运行 ./full setup 查看详情。" :
-                    action == "summary-model" ? "请检查网络和可用空间，确认已升级至 4.2 引擎。" :
-                    action == "auto" || action == "projects" ? "请核对 4.2 引擎、项目登记和客户端配置，刷新后再试。" :
+                    action == "summary-model" ? "请检查网络和可用空间，确认已升级至 4.2.1 引擎。" :
+                    action == "auto" || action == "projects" ? "请核对 4.2.1 引擎、项目登记和客户端配置，刷新后再试。" :
                     action == "start" || action == "stop" || action == "status" ?
                     "请检查发行版、安装目录及 systemd 用户服务。已安装的引擎可点击启动。" :
                     "请检查引擎状态、项目登记和输入内容。";

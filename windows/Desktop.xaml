@@ -181,7 +181,7 @@
                             </Canvas>
                             <StackPanel Margin="11,0,0,0">
                                 <TextBlock Text="知识大脑" FontSize="20" FontWeight="Bold"/>
-                                <TextBlock Text="VFull 4.2.0" FontFamily="Segoe UI" FontSize="12"
+                                <TextBlock Text="VFull 4.2.1" FontFamily="Segoe UI" FontSize="12"
                                            Foreground="{StaticResource Muted}"/>
                             </StackPanel>
                         </StackPanel>
@@ -191,7 +191,7 @@
                                      Tag="M11,2 V14 M6,9 L11,14 L16,9 M3,13 V19 H19 V13"/>
                         <RadioButton x:Name="AutoTab" Content="自动记忆"
                                      Tag="M3,10 A8,8 0 1 1 5,16 M3,5 V10 H8 M11,6 V11 L14,13"/>
-                        <RadioButton x:Name="ReviewTab" Content="审核候选"
+                        <RadioButton x:Name="ReviewTab" Content="审核与撤销"
                                      Tag="M6,3 H16 L19,6 V20 H3 V3 Z M7,11 L10,14 L15,8"/>
                         <RadioButton x:Name="WriteTab" Content="记录知识"
                                      Tag="M4,14 L15,3 Q16,2 17,3 L19,5 Q20,6 19,7 L8,18 3,19 Z M13,5 L17,9 M12,19 L20,19"/>
@@ -207,7 +207,7 @@
                             <Grid>
                                 <ComboBox x:Name="ProjectList" TextSearch.TextPath="project" MinHeight="34" Padding="6,5"
                                           MaxDropDownHeight="340" AutomationProperties.Name="选择已登记项目"
-                                          ToolTip="知识总数包含已确认和待审记录。切换时清空旧项目的搜索结果和草稿。">
+                                          ToolTip="知识总数包含已确认、智能归档和待审记录。切换时清空旧项目的搜索结果和草稿。">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel MaxWidth="136">
@@ -434,6 +434,21 @@
                         <TextBlock Text="自动记忆" Style="{StaticResource Heading}"/>
                         <TextBlock Text="按助手实际运行位置分别接入。Windows 原生需使用 /mnt/c/... 等盘符路径，Linux 目录请选 WSL。"
                                    Style="{StaticResource Caption}" Margin="0,6,0,18"/>
+                        <Border Style="{StaticResource Panel}" Padding="22,15" Margin="0,0,0,14">
+                            <DockPanel>
+                                <StackPanel x:Name="ModeActions" DockPanel.Dock="Right" Margin="16,0,0,0"
+                                            VerticalAlignment="Center" Visibility="Collapsed">
+                                    <Button x:Name="ModeButton" Tag="mode" Content="切换为逐条审核" Padding="12,7"
+                                            Foreground="{StaticResource Accent}" Background="#F0F2FF" BorderBrush="#DDE1FF"/>
+                                    <Button x:Name="OpenArchived" Content="查看自动归档" Padding="12,6" Margin="0,6,0,0"/>
+                                </StackPanel>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="ModeTitle" Text="项目归档方式" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="ModeHint" Text="在左侧登记项目，或点「刷新」选择项目后查看当前设置。"
+                                               Style="{StaticResource Caption}" LineHeight="20" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                         <Border Style="{StaticResource Panel}" Padding="22,18">
                             <StackPanel>
                                 <Grid>
@@ -471,7 +486,7 @@
                                 </Border>
                                 <TextBlock Text="接入将添加用户级钩子或 DSH 插件。项目开启自动归档后，会采集用户和助手的新对话。仅在可信项目中使用，敏感信息过滤可能遗漏。"
                                            Style="{StaticResource Caption}" LineHeight="21"/>
-                                <TextBlock Text="重启助手，按提示亲自核对并信任钩子。已确认的摘要片段可进入助手上下文，助手可能将其发给所用模型。"
+                                <TextBlock Text="重启助手，按提示亲自核对并信任钩子。助手可能将自动归档和人工确认的内容随上下文发给模型提供方。"
                                            Style="{StaticResource Caption}" LineHeight="21" Margin="0,4,0,14"/>
                                 <WrapPanel>
                                     <Button x:Name="EnableButton" Tag="enable" Content="安装并启用" IsEnabled="False"
@@ -512,10 +527,12 @@
                         <RowDefinition/>
                     </Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,18">
-                        <Button DockPanel.Dock="Right" x:Name="PendingButton" Tag="pending" Content="刷新待审列表" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" x:Name="PendingButton" Tag="pending" Content="刷新列表" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" x:Name="SwitchListButton" Tag="switch-list" Content="查看自动归档"
+                                VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{StaticResource Accent}"/>
                         <StackPanel Margin="0,0,12,0">
-                            <TextBlock Text="审核候选" Style="{StaticResource Heading}"/>
-                            <TextBlock Text="仅显示当前项目。请先核对来源和原文，尤其是模型生成的摘要。"
+                            <TextBlock x:Name="ReviewHeading" Text="审核候选" Style="{StaticResource Heading}"/>
+                            <TextBlock x:Name="ReviewCaption" Text="仅显示当前项目。请先核对来源和原文。"
                                        Style="{StaticResource Caption}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </DockPanel>
@@ -530,7 +547,7 @@
                                 <Button DockPanel.Dock="Bottom" x:Name="MoreButton" Tag="more" Content="加载更多" Visibility="Collapsed"/>
                                 <ListBox x:Name="PendingList" BorderThickness="0" Background="Transparent"
                                          ItemContainerStyle="{StaticResource ResultRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                         AutomationProperties.Name="待审记录">
+                                         AutomationProperties.Name="项目记录">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel>
@@ -548,12 +565,14 @@
                                                Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                                     <DockPanel x:Name="ReviewDetail" Visibility="Collapsed">
                                         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-                                            <TextBlock Text="审核原因（必填）" Style="{StaticResource FieldLabel}"/>
+                                            <TextBlock x:Name="ReasonLabel" Text="审核原因（必填）" Style="{StaticResource FieldLabel}"/>
                                             <TextBox x:Name="ReasonBox" MaxLength="1024" Tag="简述判断依据，请勿填写敏感信息"
                                                      AutomationProperties.Name="审核原因"/>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
                                                 <Button x:Name="RejectButton" Tag="reject" Content="拒绝" Margin="0,0,10,0"/>
                                                 <Button x:Name="ConfirmButton" Tag="confirm" Content="确认知识" Style="{StaticResource Primary}"/>
+                                                <Button x:Name="RetireButton" Tag="retire" Content="撤销自动归档" Visibility="Collapsed"
+                                                        Foreground="{StaticResource Error}"/>
                                             </StackPanel>
                                         </StackPanel>
                                         <ScrollViewer x:Name="ReviewScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -561,7 +580,7 @@
                                                 <TextBlock x:Name="ReviewMeta" Style="{StaticResource Caption}" Foreground="{StaticResource Warn}"/>
                                                 <TextBlock x:Name="ReviewTitle" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="18" Margin="0,8,0,10"/>
                                                 <TextBox x:Name="ReviewBody" TextWrapping="Wrap" IsReadOnly="True" Padding="0" BorderThickness="0"
-                                                         TextBlock.LineHeight="23" AutomationProperties.Name="待审正文"/>
+                                                         TextBlock.LineHeight="23" AutomationProperties.Name="记录正文"/>
                                                 <Border Background="#F5F7FC" CornerRadius="8" Padding="12" Margin="0,14,0,0">
                                                     <StackPanel>
                                                         <TextBlock Text="原文依据" FontWeight="SemiBold"/>
@@ -655,7 +674,7 @@
                                 <DockPanel Margin="0,18,0,0">
                                     <Button DockPanel.Dock="Right" x:Name="InstallButton" Content="安装引擎" Tag="install"
                                             Foreground="{StaticResource Accent}" VerticalAlignment="Center"/>
-                                    <TextBlock Text="需要启用 systemd 的 Ubuntu 24.04。新装请用新目录并联网。已有 4.1.1 请按升级说明更新原目录，再在上方填写原路径。"
+                                    <TextBlock Text="需要启用 systemd 的 Ubuntu 24.04。新装请用新目录并联网。已有旧版请按升级说明更新原目录，再在上方填写原路径。"
                                                Style="{StaticResource Caption}" LineHeight="21" Margin="0,0,20,0" VerticalAlignment="Center"/>
                                 </DockPanel>
                             </StackPanel>

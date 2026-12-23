@@ -29,6 +29,7 @@ namespace KnowledgeBrain
         private string previewDigest;
         private long? nextAfter;
         private Revision candidate;
+        private bool showingArchived;
 
         // 与命令行 JSON 使用相同字段名。搜索返回的是命中片段，read 才返回指定修订的正文页。
         private sealed class ServiceInfo
@@ -75,6 +76,8 @@ namespace KnowledgeBrain
             public string[] roots { get; set; }
             public long total { get; set; }
             public long pending { get; set; }
+            public long archived { get; set; }
+            public string mode { get; set; }
             public bool enabled { get; set; }
             public bool connected { get; set; }
 
@@ -85,7 +88,12 @@ namespace KnowledgeBrain
 
             public string State
             {
-                get { return "自动归档  " + (!connected ? "未接入" : enabled ? "已开启" : "已关闭"); }
+                get { return ModeName + "  ·  " + (!connected ? "未接入" : enabled ? "已开启" : "已暂停"); }
+            }
+
+            public string ModeName
+            {
+                get { return mode == "smart" ? "智能归档" : mode == "manual" ? "逐条审核" : "归档方式未知"; }
             }
         }
 
@@ -113,6 +121,7 @@ namespace KnowledgeBrain
             public string status { get; set; }
             public string source { get; set; }
             public string quote { get; set; }
+            public bool automatic { get; set; }
             public int version { get; set; }
             public int offset { get; set; }
             public int? next_offset { get; set; }
@@ -123,6 +132,11 @@ namespace KnowledgeBrain
             public string Label
             {
                 get { return StatusName(status) + "   ·   #" + id; }
+            }
+
+            public bool CanRetire
+            {
+                get { return automatic && (status == "archived" || status == "conflict"); }
             }
         }
 
@@ -156,7 +170,8 @@ namespace KnowledgeBrain
             Find<CheckBox>("UseArchive").Click += delegate { ResetPreview(); };
             Find<CheckBox>("UseCodex").Click += delegate { ResetPreview(); };
             Find<Button>("OpenWrite").Click += delegate { Find<RadioButton>("WriteTab").IsChecked = true; };
-            Find<Button>("OpenReview").Click += delegate { Find<RadioButton>("ReviewTab").IsChecked = true; };
+            Find<Button>("OpenReview").Click += delegate { OpenList(false); };
+            Find<Button>("OpenArchived").Click += delegate { OpenList(true); };
             Find<ComboBox>("ClientBox").SelectionChanged += delegate { ResetAuto(); };
             Find<ComboBox>("TargetBox").SelectionChanged += delegate { ResetAuto(); };
             pending.SelectionChanged += async delegate
@@ -165,7 +180,7 @@ namespace KnowledgeBrain
             };
 
             foreach (var name in new[] { "Install", "Start", "Status", "Stop", "Register", "Preview", "Apply",
-                                         "Projects", "Archive", "Legacy",
+                                         "Projects", "Archive", "Legacy", "Mode", "SwitchList", "Retire",
                                          "AutoStatus", "Enable", "Disable", "Model", "Pending", "More", "Confirm", "Reject",
                                          "Search", "Remember", "Next", "Prev" })
             {
@@ -196,6 +211,23 @@ namespace KnowledgeBrain
         private string Value(string name)
         {
             return Find<TextBox>(name).Text.Trim();
+        }
+
+        /// <summary>从自动记忆页打开指定列表，保留同一条记录尚未提交的审核原因。</summary>
+        private void OpenList(bool archived)
+        {
+            if (showingArchived != archived && !ChangeList()) return;
+            Find<RadioButton>("ReviewTab").IsChecked = true;
+        }
+
+        /// <summary>两个列表共享阅读区，切换前清空对方的原文、原因、修订号及游标。</summary>
+        private bool ChangeList()
+        {
+            if (Value("ReasonBox") != "" && !Confirm("切换记录列表", "切换会清空尚未提交的原因，确认切换吗？"))
+                return false;
+            showingArchived = !showingArchived;
+            ResetPending();
+            return true;
         }
 
         /// <summary>打开审核页时加载当前项目的待审记录，返回已选记录时保留未提交的原因。</summary>
@@ -334,6 +366,9 @@ namespace KnowledgeBrain
                         Feedback("正在读取本机已登记项目…");
                         await RefreshProjectsAsync(true);
                         break;
+                    case "mode":
+                        await ModeAsync(target);
+                        break;
                     case "archive":
                     case "legacy":
                         await ArchiveAsync(target, action == "legacy");
@@ -364,11 +399,15 @@ namespace KnowledgeBrain
                     case "more":
                         await PendingAsync(action == "more");
                         break;
+                    case "switch-list":
+                        if (ChangeList()) await PendingAsync(false);
+                        break;
                     case "read-candidate":
                         await CandidateAsync();
                         break;
                     case "confirm":
                     case "reject":
+                    case "retire":
                         await ReviewAsync(action);
                         break;
                     case "search":
@@ -442,6 +481,7 @@ namespace KnowledgeBrain
             Find<TextBlock>("ProjectHint").Visibility = entry == null ? Visibility.Visible : Visibility.Collapsed;
             roots.ItemsSource = entry == null ? null : entry.roots;
             roots.SelectedItem = root;
+            ShowMode(entry);
             Find<Border>("LegacyPanel").Visibility = entry != null && !entry.connected ? Visibility.Visible : Visibility.Collapsed;
             if (entry == null) return;
             Find<Button>("LegacyButton").Content = entry.enabled ? "暂停旧版采集" : "允许旧版采集";
@@ -449,7 +489,51 @@ namespace KnowledgeBrain
             var button = Find<Button>("ArchiveButton");
             button.Content = !entry.connected ? "前往接入助手" : entry.enabled ? "关闭自动归档" : "开启自动归档";
             button.ToolTip = !entry.connected ? "请先在自动记忆页为项目目录接入至少一个助手。" :
-                "影响本项目的全部目录和已接入助手，已确认知识仍可召回。";
+                "影响本项目的全部目录和已接入助手，已归档和已确认的知识仍可召回。";
+        }
+
+        /// <summary>显示项目级归档方式。未登记和旧引擎没有可用的模式信息，不能猜测或写入。</summary>
+        private void ShowMode(Project entry)
+        {
+            bool ready = entry != null && (entry.mode == "smart" || entry.mode == "manual");
+            Find<StackPanel>("ModeActions").Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+            var title = Find<TextBlock>("ModeTitle");
+            var hint = Find<TextBlock>("ModeHint");
+            if (!ready)
+            {
+                title.Text = "项目归档方式";
+                hint.Text = entry == null ? "请在左侧登记项目，或点「刷新」选择已登记项目。" : "请升级到 4.2.1 引擎后刷新项目。";
+                return;
+            }
+            bool smart = entry.mode == "smart";
+            title.Text = entry.ModeName + "   ·   自动归档 " + entry.archived + " 条    待审 " + entry.pending + " 条";
+            hint.Text = smart ? "新对话中明确的用户决定、纠正和实测经验可直接归档并召回。提议、疑问、含糊或冲突的内容仍需审核。"
+                              : "新对话提炼出的记录均先待审，确认后才能召回。切换方式不改变已有记录。";
+            Find<Button>("ModeButton").Content = smart ? "切换为逐条审核" : "切换为智能归档";
+        }
+
+        /// <summary>只为当前已登记项目切换提炼结果的处理方式，不联动暂停开关或助手配置。</summary>
+        private async Task ModeAsync(string instance)
+        {
+            var entry = (Project)projects.SelectedItem;
+            if (entry == null || entry.project != Value("ProjectBox") || (string)roots.SelectedItem != Value("RootBox") ||
+                (entry.mode != "smart" && entry.mode != "manual"))
+                return;
+            string mode = entry.mode == "smart" ? "manual" : "smart";
+            string effect = mode == "smart" ?
+                "明确的用户决定、纠正和实测经验可直接归档，无需事先审核。助手可能将相关原句发给模型提供方。" :
+                "新对话提炼出的内容将逐条待审，确认前不会自动召回。";
+            if (!Confirm((string)Find<Button>("ModeButton").Content, instance + "\n\n项目 " + entry.project +
+                " 的全部 " + entry.roots.Length + " 个目录\n" + effect +
+                "\n\n保留已有记录、接入和暂停状态，不影响其他项目。确认切换吗？"))
+                return;
+            Feedback("正在更新项目归档方式…");
+            var response = await Request("auto", new { action = "mode", mode });
+            DisplayProjects(json.Deserialize<ProjectList>(response).projects);
+            var updated = (Project)projects.SelectedItem;
+            if (updated == null || updated.project != entry.project || updated.mode != mode)
+                throw new InvalidOperationException("无法核实归档方式，请刷新项目列表。");
+            Feedback("项目 " + entry.project + " 已切换为" + updated.ModeName + "，采集开关保持不变。", "Good");
         }
 
         /// <summary>提交写操作后顺带更新统计。列表刷新失败时保留原操作的成功回执。</summary>
@@ -463,7 +547,7 @@ namespace KnowledgeBrain
                 DisplayProjects(items, data.example_root);
                 if (explicitRequest)
                     Feedback(items.Length == 0 ? "尚无已登记项目，请先在左侧登记。" :
-                        "已加载 " + items.Length + " 个项目。知识总数包含已确认和待审记录。");
+                        "已加载 " + items.Length + " 个项目。知识总数包含已确认、智能归档和待审记录。");
             }
             catch
             {
@@ -541,13 +625,13 @@ namespace KnowledgeBrain
             if (legacy && entry.connected) return;
             string name = (string)Find<Button>(legacy ? "LegacyButton" : "ArchiveButton").Content;
             string effect = entry.enabled ? "将停止采集与提炼，清除本项目所有目录中未提炼的对话。已有候选和已确认知识保留。" :
-                "已接入的助手将采集新对话，用本地模型提炼待审候选。未安装模型时将在本机排队。";
+                "已接入的助手将采集新对话，按项目设置处理。自动归档内容可随上下文发给模型提供方。未安装模型时将在本机排队。";
             if (legacy)
                 effect = (entry.enabled ? "暂停项目采集，清除未提炼的对话，保留已有候选和知识。" :
                     "允许已手动配置的 KB_LEARN 钩子提交用户原句。没有旧版钩子就不会采集。") +
                     "此设置也适用于以后接入的新版助手，不会安装或移除钩子。";
             if (!Confirm(name, instance + "\n\n" + entry.project + " 的全部 " + entry.roots.Length + " 个目录\n" +
-                effect + "不影响已确认知识的召回及其他项目。\n\n确认" + name + "吗？"))
+                effect + "已有知识仍可召回，其他项目不受影响。\n\n确认" + name + "吗？"))
                 return;
             Feedback("正在更新项目归档设置…");
             var response = await Request("auto", new { action = "archive", enabled = !entry.enabled });
@@ -587,8 +671,8 @@ namespace KnowledgeBrain
                 (string)client.Tag == "codex" ? "钩子（.codex/hooks.json）" : "钩子（.claude/settings.json）";
             if (action == "enable" && !Confirm("安装并启用自动记忆", scope +
                 "\n\n将为所选助手添加用户级" + config + "，保留原配置。仅接入选定项目目录。" +
-                "项目开启自动归档后，采集新的用户与助手对话，在本机排队并提炼为待审候选。" +
-                "\n\n请仅在可信项目中使用。敏感信息过滤可能遗漏，已确认的相关摘要可随助手上下文发给其模型。" +
+                "项目开启自动归档后，会采集用户与助手的新对话，在本机提炼。智能归档方式下，明确的用户原句可直接归档。" +
+                "\n\n请仅在可信项目中使用。敏感信息过滤可能遗漏，助手可能将自动归档和人工确认的内容发给模型提供方。" +
                 "\n\n重启助手后，请亲自核对并信任接入项。确认启用吗？"))
                 return;
             if (action == "disable" && !Confirm("关闭并撤销自动记忆", scope +
@@ -633,26 +717,41 @@ namespace KnowledgeBrain
             pending.Items.Clear();
             nextAfter = null;
             Find<Button>("MoreButton").Visibility = Visibility.Collapsed;
-            Find<TextBlock>("PendingTotal").Text = "待审记录";
-            ResetCandidate("刷新待审列表，选择要核对的记录。");
+            Find<TextBlock>("ReviewHeading").Text = showingArchived ? "自动归档记录" : "审核候选";
+            Find<TextBlock>("ReviewCaption").Text = showingArchived ? "核对原句与来源，发现不适用的内容可撤销归档。" : "仅显示当前项目。请先核对来源和原文。";
+            Find<Button>("SwitchListButton").Content = showingArchived ? "返回待审" : "查看自动归档";
+            Find<TextBlock>("ReasonLabel").Text = showingArchived ? "撤销原因（必填）" : "审核原因（必填）";
+            Find<Button>("RetireButton").Visibility = showingArchived ? Visibility.Visible : Visibility.Collapsed;
+            Find<Button>("ConfirmButton").Visibility = showingArchived ? Visibility.Collapsed : Visibility.Visible;
+            Find<Button>("RejectButton").Visibility = showingArchived ? Visibility.Collapsed : Visibility.Visible;
+            Find<TextBlock>("PendingTotal").Text = showingArchived ? "自动归档" : "待审记录";
+            ResetCandidate("刷新列表，选择要核对的记录。");
         }
 
-        /// <summary>按引擎返回的游标加载下一批待审记录，加载更多时保留当前选择。</summary>
+        /// <summary>列表数量按已加载记录计算，存在下一页时用加号说明。</summary>
+        private void UpdateListCount()
+        {
+            string name = showingArchived ? "自动归档" : "待审记录";
+            Find<TextBlock>("PendingTotal").Text = name + "  " + pending.Items.Count + (nextAfter.HasValue ? "+" : "");
+        }
+
+        /// <summary>按引擎返回的游标加载下一批记录，加载更多时保留当前选择。</summary>
         private async Task PendingAsync(bool more)
         {
             if (more && !nextAfter.HasValue) return;
             if (!more) ResetPending();
-            Feedback("正在读取当前项目的待审记录…");
-            var request = new { action = "pending", after = nextAfter ?? 0 };
+            string name = showingArchived ? "自动归档记录" : "待审记录";
+            Feedback("正在读取当前项目的" + name + "…");
+            var request = new { action = showingArchived ? "archived" : "pending", after = nextAfter ?? 0 };
             var page = json.Deserialize<PendingPage>(await Request("auto", request));
             foreach (var item in page.items)
                 pending.Items.Add(item);
             nextAfter = page.next_after;
             Find<Button>("MoreButton").Visibility = nextAfter.HasValue ? Visibility.Visible : Visibility.Collapsed;
-            Find<TextBlock>("PendingTotal").Text = "待审记录  " + pending.Items.Count + (nextAfter.HasValue ? "+" : "");
+            UpdateListCount();
             if (candidate == null)
-                ResetCandidate(pending.Items.Count == 0 ? "当前项目没有待审记录。" : "选择左侧记录，查看正文和原文依据。");
-            Feedback("已加载 " + pending.Items.Count + " 条待审记录。");
+                ResetCandidate(pending.Items.Count == 0 ? "当前项目没有" + name + "。" : "选择左侧记录，查看正文和原文依据。");
+            Feedback("已加载 " + pending.Items.Count + " 条" + name + "。");
         }
 
         /// <summary>逐条回读完整依据。来源变化等异常状态不得直接确认。</summary>
@@ -665,10 +764,13 @@ namespace KnowledgeBrain
             {
                 var request = new { action = "read", selected.id };
                 var entry = json.Deserialize<Revision>(await Request("auto", request));
-                if (entry.id != selected.id || entry.status == "confirmed" || entry.status == "rejected")
-                    throw new InvalidOperationException("候选状态已变化，请刷新列表。");
+                // 以详情中的当前状态判定能否撤销，禁止把已人工确认或已撤销的记录当作自动归档。
+                if (entry.id != selected.id || entry.status == "confirmed" || entry.status == "rejected" ||
+                    entry.status == "retired" || showingArchived != entry.CanRetire ||
+                    !showingArchived && entry.status == "archived")
+                    throw new InvalidOperationException("记录状态已变化，请刷新列表。");
                 bool valid = entry.status == "candidate";
-                Find<TextBlock>("ReviewMeta").Text = entry.Label + (valid ? "" : "    来源需复核，暂不能确认");
+                Find<TextBlock>("ReviewMeta").Text = entry.Label + (valid || showingArchived ? "" : "    来源需复核，暂不能确认");
                 Find<TextBlock>("ReviewTitle").Text = entry.title;
                 Find<TextBox>("ReviewBody").Text = entry.body;
                 Find<TextBlock>("ReviewSource").Text = entry.source == "manual" ? "手动记录" : entry.source;
@@ -678,7 +780,7 @@ namespace KnowledgeBrain
                 Find<FrameworkElement>("ReviewDetail").Visibility = Visibility.Visible;
                 Find<ScrollViewer>("ReviewScroll").ScrollToTop();
                 candidate = entry;
-                Feedback("请核对来源、原文和适用范围，再填写审核原因。");
+                Feedback(showingArchived ? "请核对来源与原句。如需撤销，请填写原因。" : "请核对来源、原文和适用范围，再填写审核原因。");
             }
             catch
             {
@@ -692,26 +794,34 @@ namespace KnowledgeBrain
         private async Task ReviewAsync(string action)
         {
             var selected = (Revision)pending.SelectedItem;
-            if (candidate == null || selected == null || selected.id != candidate.id ||
+            bool retire = action == "retire";
+            if (candidate == null || selected == null || selected.id != candidate.id || retire != showingArchived ||
+                retire && !candidate.CanRetire ||
                 action == "confirm" && candidate.status != "candidate")
                 return;
             var reason = Value("ReasonBox");
             if (reason == "")
             {
-                Feedback("请填写审核原因。", "Warn");
+                Feedback(retire ? "请填写撤销原因。" : "请填写审核原因。", "Warn");
                 return;
             }
-            Feedback("正在保存审核结果…");
+            if (retire && !Confirm("撤销自动归档", "项目 " + Value("ProjectBox") + "  ·  #" + selected.id +
+                "\n" + candidate.title + "\n\n撤销后将停止自动召回此条记录，保留历史与撤销原因。已发送给助手或模型提供方的内容无法收回。确认撤销吗？"))
+                return;
+            Feedback(retire ? "正在撤销自动归档…" : "正在保存审核结果…");
             var response = await Request("auto", new { action, selected.id, reason });
             var result = json.Deserialize<Dictionary<string, bool>>(response);
             if (!result["ok"]) throw new InvalidOperationException("审核未保存，请核对状态和依据。");
             pending.Items.Remove(selected);
-            string outcome = (action == "confirm" ? "已确认" : "已拒绝") + "修订 #" + selected.id + "。";
-            Find<TextBlock>("PendingTotal").Text = "待审记录  " + pending.Items.Count + (nextAfter.HasValue ? "+" : "");
+            // 旧引擎仅返回 ok。新版若仍有竞争结论，明确提示审核已经保存但尚不能召回。
+            bool conflict = result.ContainsKey("conflict") && result["conflict"];
+            string outcome = (retire ? "已撤销自动归档" : action == "confirm" ? "已确认" : "已拒绝") + "修订 #" + selected.id + "。";
+            if (conflict) outcome += "同一主题仍有冲突，暂不自动召回。请核对同主题的其他修订。";
+            UpdateListCount();
             ResetCandidate(outcome + (pending.Items.Count > 0 ? "请选择下一条。" : nextAfter.HasValue ? "请加载更多。" : "列表已处理完毕。"));
             ResetSearch("重新查找项目知识", "审核结果已变化，请重新搜索。");
             ResetAuto();
-            Feedback(outcome, "Good");
+            Feedback(outcome, conflict ? "Warn" : "Good");
             await RefreshProjectsAsync();
         }
 
@@ -912,6 +1022,7 @@ namespace KnowledgeBrain
             switch (code)
             {
                 case "candidate": return "待审";
+                case "archived": return "智能归档";
                 case "confirmed": return "已确认";
                 case "rejected": return "已拒绝";
                 case "retired": return "已退役";

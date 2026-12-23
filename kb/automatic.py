@@ -27,10 +27,12 @@ def projects():
                        bool_or(EXISTS(SELECT 1 FROM auto_binding b WHERE b.root=r.root)) AS connected
                   FROM project_root r GROUP BY project
             ), totals AS (
-                SELECT project,count(*) AS total,count(*) FILTER (WHERE state='candidate') AS pending
-                  FROM memory_revision WHERE state IN ('confirmed','candidate') GROUP BY project
+                SELECT project,count(*) AS total,count(*) FILTER (WHERE state='candidate') AS pending,
+                       count(*) FILTER (WHERE state='archived') AS archived
+                  FROM memory_revision WHERE state IN ('confirmed','candidate','archived') GROUP BY project
             )
-            SELECT project,d.roots,d.connected,p.archive_enabled AS enabled,
+            SELECT project,d.roots,d.connected,p.archive_enabled AS enabled,p.archive_mode AS mode,
+                   coalesce(t.archived,0) AS archived,
                    coalesce(t.total,0) AS total,coalesce(t.pending,0) AS pending
               FROM kb_project p JOIN directories d USING(project) LEFT JOIN totals t USING(project)
              ORDER BY project
@@ -94,6 +96,18 @@ def archive(brain, enabled):
     return projects()
 
 
+def set_mode(brain, mode):
+    """只改变本项目对话的审核方式，不启动采集，也不追认之前的候选或排队消息。"""
+    if mode not in ("smart", "manual"):
+        raise ValueError("审核方式应为 smart 或 manual")
+    with _management_db(brain, write=True) as db:
+        db.execute("UPDATE kb_project SET archive_mode=%s WHERE project=%s", (mode, brain.project))
+        if mode == "manual":
+            # 正在推理的批次也应遵守用户收紧的权限，不能通过快速切回智能模式绕过。
+            db.execute("UPDATE auto_turn SET smart=false WHERE project=%s AND smart", (brain.project,))
+    return projects()
+
+
 def settings(brain, client, target, action):
     """一个客户端可服务多个根。最后一处停用时才撤销入口，不影响其他项目。"""
     validate(client, target)
@@ -136,11 +150,12 @@ def settings(brain, client, target, action):
             SELECT count(*) FILTER (WHERE attempts=0) AS queued,
                    count(*) FILTER (WHERE attempts>0) AS failed,
                    (SELECT archive_enabled FROM kb_project WHERE project=%s) AS archive_enabled,
+                   (SELECT archive_mode FROM kb_project WHERE project=%s) AS mode,
                    (SELECT count(*) FROM memory_revision WHERE project=%s AND state='candidate') AS pending
               FROM auto_turn WHERE root=%s AND client=%s AND target=%s AND answer IS NOT NULL
-        """, (brain.project, brain.project, *key)).fetchone()
+        """, (brain.project, brain.project, brain.project, *key)).fetchone()
     ready = summarize.available()
-    message = "已关闭，现有候选和已审核知识保留。"
+    message = "已关闭，现有候选和归档知识保留。"
     if removal_failed:
         message = "项目已停止采集。客户端入口无法安全移除，请手动核对并清理知识大脑配置。"
     if enabled:
@@ -148,7 +163,7 @@ def settings(brain, client, target, action):
         if not installed:
             message = "入口缺失或已变更，请检查客户端配置后重新启用。"
         elif not stats["archive_enabled"]:
-            message = "项目自动归档已关闭，仍可召回已确认知识。"
+            message = "项目采集已暂停，仍可召回已归档和已确认知识。"
         elif not ready:
             message = "本地模型未就绪，采集的对话将在本机排队，请下载模型。"
         elif stats["failed"]:
@@ -160,14 +175,16 @@ def settings(brain, client, target, action):
 
 
 def command(brain, args):
-    """按当前登记项目查看、审核。仅本地详情显示原话，自动摘要不能自我确认。"""
+    """按当前项目管理智能归档和人工审核。只有本地详情展示对话原文。"""
     action = args["action"]
+    if action == "mode":
+        return set_mode(brain, args["mode"])
     if action == "archive":
         return archive(brain, args["enabled"])
     if action in ("enable", "disable", "status"):
         return settings(brain, args["client"], args["target"], action)
-    if action == "pending":
-        return brain.pending(args.get("after", 0))
+    if action in ("pending", "archived"):
+        return brain.pending(args.get("after", 0), archived=action == "archived")
     if action == "read":
         with brain.db() as db:
             row = brain._one(db, args["id"])
@@ -175,13 +192,18 @@ def command(brain, args):
             source = proof.get("origin", proof["type"])
             if source == "automatic":
                 source = f'{proof["client"]} · {proof["target"]} · {proof["turns"]} 轮 · {proof["time"]}'
+                if proof.get("smart"):
+                    source = "智能归档 · " + source
             elif proof.get("path"):
                 source += " · " + proof["path"]
             return dict(id=row["id"], title=row["title"], body=row["body"], kind=row["kind"],
+                        automatic=bool(proof.get("smart")),
                         status=brain._detail(db, row)["status"], source=source, quote=proof.get("quote", ""))
-    if action in ("confirm", "reject"):
-        brain.review(args["id"], action, args["reason"])
-        return {"ok": True}
+    if action in ("confirm", "reject", "retire"):
+        reviewed = brain.review(args["id"], action, args["reason"],
+                                expected_state="archived" if action == "retire" else "candidate")
+        # 审核动作已保存不一定代表冲突消失。让桌面端明确提示仍不能召回的情况。
+        return {"ok": True, "conflict": reviewed["status"] == "conflict"}
     raise ValueError("未知自动记忆操作。")
 
 

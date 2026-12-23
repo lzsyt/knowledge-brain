@@ -49,7 +49,7 @@ def dispatch(op, data):
                   FROM memory_revision
             """).fetchone()
         with MUTEX:
-            return dict(READY, counts=totals, version="4.2.0", profile=database.PROFILE, pgvector=version,
+            return dict(READY, counts=totals, version="4.2.1", profile=database.PROFILE, pgvector=version,
                         uptime_s=round(monotonic()-BOOT), requests=dict(METRICS), maintenance=maintenance.snapshot())
     if op == "event":
         from .conversation import receive

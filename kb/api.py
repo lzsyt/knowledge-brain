@@ -99,13 +99,16 @@ class Brain:
             raise ValueError("无可访问的修订")
         return row
 
-    def _add(self, conn, topic, title, body, kind, source, encode):
-        """原文与索引一起提交，提炼内容一律从待审状态开始。"""
+    def _add(self, conn, topic, title, body, kind, source, encode, *, archived=False):
+        """原文与索引一起提交。只有本机后台通过智能筛选的对话能直接进入自动归档状态。"""
+        if archived and (source.get("origin") != "automatic" or not source.get("smart")):
+            raise ValueError("缺少智能归档依据")
         row = conn.execute("""
-            INSERT INTO memory_revision(project,topic,version,title,body,kind,evidence)
-            SELECT %s,%s,coalesce(max(version),0)+1,%s,%s,%s,%s
+            INSERT INTO memory_revision(project,topic,version,title,body,kind,evidence,state)
+            SELECT %s,%s,coalesce(max(version),0)+1,%s,%s,%s,%s,%s
             FROM memory_revision WHERE project=%s AND topic=%s RETURNING *
-        """, (self.project, topic, title, body, kind, Jsonb(source), self.project, topic)).fetchone()
+        """, (self.project, topic, title, body, kind, Jsonb(source),
+              "archived" if archived else "candidate", self.project, topic)).fetchone()
         retrieval.index_revision(conn, row, encode)
         return self._detail(conn, row)
 
@@ -195,14 +198,17 @@ class Brain:
                 rows.append(self._add(conn, key, item["title"], body, item["kind"], source, encode))
         return rows
 
-    def review(self, id, action, reason, replaces=None):
+    def review(self, id, action, reason, replaces=None, *, expected_state=None):
         """人工确认、拒绝或显式替代。只更新状态，原文不动，两端都有审阅记录。"""
         reason = _text(reason, 1024)
         if action not in ("confirm", "reject", "retire") or (replaces is not None and action != "confirm"):
             raise ValueError("不支持的复核操作")
         with self.db(write=True) as conn:
             row = self._one(conn, id)
-            if row["state"] != "candidate" and not (action in ("reject", "retire") and row["state"] == "confirmed"):
+            if expected_state is not None and row["state"] != expected_state:
+                raise ValueError("记录状态已改变，请刷新")
+            if row["state"] != "candidate" and not (action in ("reject", "retire")
+                                                    and row["state"] in ("confirmed", "archived")):
                 raise ValueError("修订已审阅")
             if action == "confirm" and _source_issue(row["evidence"]):
                 raise ValueError("来源失效、变化或无法核验，需重新核实后再确认")
@@ -221,10 +227,22 @@ class Brain:
 
             if replaces is not None:
                 old = self._one(conn, replaces)
-                if (old["state"] != "confirmed" or row["topic"] != old["topic"]
+                if (old["state"] not in ("confirmed", "archived") or row["topic"] != old["topic"]
                         or old["version"] >= row["version"]):
                     raise ValueError("只能替代同主题的早期确认修订")
                 change(replaces, "superseded", "supersede", id)
+            elif action == "confirm" and (
+                    row["evidence"].get("dispute") or
+                    (row["evidence"].get("origin") == "automatic" and row["kind"] == "correction")):
+                # 逐条审核期间的更正没有智能冲突标记。用户确认后才替代同主题的唯一旧机器结论，
+                # 待审期间仍可召回旧版。人工记录和新于本候选的结论始终不能在这里被替代。
+                prior = conn.execute("""
+                    SELECT id FROM memory_revision WHERE project=%s AND topic=%s
+                        AND state='archived' AND version<%s
+                """, (self.project, row["topic"], row["version"])).fetchall()
+                if len(prior) == 1:
+                    replaces = prior[0]["id"]
+                    change(replaces, "superseded", "supersede", id)
             states = {"confirm": "confirmed", "reject": "rejected", "retire": "retired"}
             change(id, states[action], action, replaces)
             return self._detail(conn, self._one(conn, id))
@@ -248,10 +266,12 @@ class Brain:
             status = source_issue
         record["category"] = retrieval.category(row["kind"])
         record["conflicts"] = []
-        if status == "confirmed":
+        if status in ("confirmed", "archived"):
             others = conn.execute("""
                 SELECT id FROM memory_revision WHERE project=%s AND topic=%s AND id<>%s
-                   AND state='confirmed' AND coalesce(evidence->>'state','') NOT IN ('rejected','superseded','retired')
+                   AND (state IN ('confirmed','archived') OR
+                        (state='candidate' AND evidence->>'dispute'='true'))
+                   AND coalesce(evidence->>'state','') NOT IN ('rejected','superseded','retired')
                    ORDER BY id DESC LIMIT 20
             """, (self.project, row["topic"], rid)).fetchall()
             if others:
@@ -302,7 +322,7 @@ class Brain:
                 result.append(self._detail(conn, row))
             return result
 
-    def search(self, query, limit=5, include_history=False, mode="auto", category="all", *, confirmed_only=False):
+    def search(self, query, limit=5, include_history=False, mode="auto", category="all", *, recallable_only=False):
         """仅查询指定项目，语义模型不可用时明确提示关键词降级。"""
         query = _text(query, 2048)
         if type(limit) is not int or not 1 <= limit <= 20:
@@ -328,7 +348,7 @@ class Brain:
                WHERE c.project=%s AND m.project=c.project AND c.model<>%s
                  AND (%s::text='all' OR CASE WHEN m.kind IN ('workflow','document')
                          THEN m.kind ELSE 'candidate' END=%s)
-                 AND (%s OR (m.state IN ('candidate','confirmed')
+                 AND (%s OR (m.state IN ('candidate','confirmed','archived')
                       AND coalesce(m.evidence->>'state','') NOT IN ('superseded','rejected','retired')))
                LIMIT 1
             """, (self.project, model, category, category, include_history)).fetchone():
@@ -339,13 +359,13 @@ class Brain:
             try:
                 count = max(8, limit) if refine else limit
                 rows = retrieval.search(conn, self.project, query, count, include_history, encode, actual,
-                                        category, trace=trace, confirmed_only=confirmed_only)
+                                        category, trace=trace, recallable_only=recallable_only)
             except retrieval.EncodingError:
                 if actual != "hybrid":
                     raise
                 actual, degraded = "keyword", "inference_failed"
                 rows = retrieval.search(conn, self.project, query, limit, include_history, None, actual, category,
-                                        confirmed_only=confirmed_only)
+                                        recallable_only=recallable_only)
             if mode == "auto" and actual == "hybrid":
                 reason = retrieval.rerank_reason(query, rows)
                 refine = reason == "competitive"
@@ -379,7 +399,7 @@ class Brain:
                     "encoder": model if actual != "keyword" else None,
                     "degraded": degraded, "hits": [self._detail(conn, r, full=False) for r in rows]}
 
-    def recall(self, prompt, *, rerank=True, confirmed_only=False):
+    def recall(self, prompt, *, rerank=True, recallable_only=False):
         """高并发时可省去精排。两种路径都按相同的范围、历史状态与证据门槛过滤。"""
         # 历史问法可以看到带明确警示的过期来源。当前决策查询不主动召回已退役记录。
         historical = bool(re.search(
@@ -387,13 +407,13 @@ class Brain:
             r"\b(?:previous(?:ly)?|original(?:ly)?|history|historical|earlier|used to|did we)\b",
             prompt, re.I))
         mode = "auto" if rerank else "hybrid"
-        hits = self.search(prompt, limit=5, mode=mode, include_history=historical and not confirmed_only,
-                           confirmed_only=confirmed_only)["hits"]
+        hits = self.search(prompt, limit=5, mode=mode, include_history=historical and not recallable_only,
+                           recallable_only=recallable_only)["hits"]
         terms = set(retrieval.tokens(prompt))
         answers = []
         for row in hits:
-            # 自动摘要先由人复核，再允许任何主动提示入口推荐。
-            if row["evidence"].get("origin") == "automatic" and row["status"] != "confirmed":
+            # 只允许有效的智能归档或人工确认结果进入自动提示。过期、冲突和撤销均拦截。
+            if row["evidence"].get("origin") == "automatic" and row["status"] not in ("confirmed", "archived"):
                 continue
             if (row["status"] in ("missing", "unavailable", "rejected")
                     or row["evidence"].get("state") == "rejected"):
@@ -422,19 +442,19 @@ class Brain:
                     count += 1
             return {"count": count, "model": encode.model if encode else retrieval.HASH_MODEL}
 
-    def pending(self, after=0):
-        """按单调编号列出当前项目的待审条目，避免自动采集后还需要猜关键词。"""
+    def pending(self, after=0, *, archived=False):
+        """按单调编号分别列出当前项目的待审条目和可撤销的自动归档条目。"""
         if type(after) is not int or not 0 <= after < 2**63:
             raise ValueError("分页起点无效")
         with self.db() as conn:
             rows = conn.execute("""
                 SELECT id,topic,title,kind,version,evidence
-                FROM memory_revision WHERE project=%s AND state='candidate' AND id>%s
+                FROM memory_revision WHERE project=%s AND state=%s AND id>%s
                 ORDER BY id LIMIT 51
-            """, (self.project,after)).fetchall()
+            """, (self.project,"archived" if archived else "candidate",after)).fetchall()
         for row in rows:
             source = row.pop("evidence")
-            row.update(source=source["type"], status=_source_issue(source) or "candidate")
+            row.update(source=source["type"], status=_source_issue(source) or ("archived" if archived else "candidate"))
         return {"project":self.project, "items":rows[:50],
                 "next_after":rows[49]["id"] if len(rows)>50 else None}
 
@@ -445,12 +465,12 @@ class Brain:
             with conn.cursor(name="audit") as cursor:
                 cursor.execute("""
                     SELECT * FROM memory_revision WHERE project=%s
-                        AND state IN ('candidate','confirmed') ORDER BY id
+                        AND state IN ('candidate','confirmed','archived') ORDER BY id
                 """, (self.project,))
                 for item in cursor:
                     total += 1
                     row = self._detail(conn, item, full=False)
-                    if row["status"] not in ("confirmed", "candidate"):
+                    if row["status"] not in ("confirmed", "candidate", "archived"):
                         issues.append({"id": row["id"], "topic": row["topic"], "status": row["status"],
                                        "conflicts": row["conflicts"], "check": row["verification"]["status"]})
         return {"project": self.project, "examined": total, "issues": issues}

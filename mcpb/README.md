@@ -1,11 +1,11 @@
 # Knowledge Brain MCP bundle
 
-Connect an MCPB client to a running [Knowledge Brain Full 4.2.0](../README.en.md) installation. Use Ubuntu 24.04 x86_64 with Python 3.12. Under WSL, run the client and Full inside the same Linux distribution as the same non-root user.
+Connect an MCPB client to a running [Knowledge Brain Full 4.2.1](../README.en.md) installation. Use Ubuntu 24.04 x86_64 with Python 3.12. Under WSL, run the client and Full inside the same Linux distribution as the same non-root user.
 
 ## Connect a project
 
 1. Install Full separately. In its installation directory, run `./full status` and confirm that the main instance is ready. Register the project in Full before connecting.
-2. Install `knowledge-brain-4.2.0.mcpb` built from the same source as your engine in a client that supports local Python MCP bundles.
+2. Install `knowledge-brain-4.2.1.mcpb` built from the same source as your engine in a client that supports local Python MCP bundles.
 3. Set the three required values in that client. Use real absolute Linux directories without symlinks.
 
 | Setting | Example | Meaning |

@@ -7,12 +7,12 @@
     "url": "https://github.com/lzsyt/knowledge-brain",
     "source": "github"
   },
-  "version": "4.2.0",
+  "version": "4.2.1",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/knowledge-brain-4.2.0.mcpb",
-      "fileSha256": "320dd6c0f0a3ab10ff0369173d70f25cb8e8f64d52f922e7ac93c1c3052ab5fa",
+      "identifier": "https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.1/knowledge-brain-4.2.1.mcpb",
+      "fileSha256": "84625db67bb65591f37eeb149c72741b4817a5ef6d470f44dbdbcb8d5117c477",
       "transport": {
         "type": "stdio"
       }

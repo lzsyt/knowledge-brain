@@ -1,6 +1,6 @@
 @echo off
 setlocal
-rem Pass the 4.2.0 Ubuntu source tarball generated from this exact checkout.
+rem Pass the 4.2.1 Ubuntu source tarball generated from this exact checkout.
 if "%~1"=="" exit /b 64
 set "ENGINE=%~f1"
 if not exist "%ENGINE%" exit /b 66

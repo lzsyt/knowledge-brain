@@ -2,26 +2,24 @@
 
 **换个会话，不必从头讲项目背景。** 知识大脑把项目里的技术决策、变更理由和文件依据留在本地，供 Codex 和其他 MCP 客户端查阅。
 
-[English](README.en.md) · [下载 v4.2.0](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.0) · [MCP 官方目录](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [操作手册](docs/guide.zh-CN.md) · [MCP 接入](#接入-mcp) · [致谢与第三方许可](#致谢与第三方许可)
+[English](README.en.md) · [本地构建 4.2.1](#本地构建) · [MCP 官方目录](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [操作手册](docs/guide.zh-CN.md) · [MCP 接入](#接入-mcp) · [致谢与第三方许可](#致谢与第三方许可)
 
-## 4.2.0 · 自动记忆
+## 4.2.1 · 智能归档与逐条审核
 
-在 [Windows 桌面端](windows/README.md)登记项目后，点左侧「刷新」，选中项目和目录。在「自动记忆」下载本地模型，选择 Codex、Claude Code 或 DSH 及运行位置，检查状态并启用。按提示重启和信任入口。日常聊天按工作目录匹配项目，管理界面可以独立切换项目、查看知识总数和待审数、暂停或恢复整个项目的自动归档。
+**默认不接入助手。** 在 [Windows 桌面端](windows/README.md)登记项目，选择目录，打开「自动记忆」。单独下载本地模型（约 1.59 GB），选择 Codex、Claude Code 或 DSH 及实际运行位置，检查状态后启用。重启助手，按提示核对并信任入口。日常聊天按工作目录匹配项目，独立 Git 子仓库需单独登记和接入。
 
-接入后，助手的最终回复和你的发言会在本机排队。本地模型辅助提炼，多项决定可以分别在「审核候选」中核对原文、确认或拒绝。独立的 Git 子仓库需要单独登记和接入。确认后，其他已接入的助手可以在同一项目里主动提示相关结论。模型约 1.59 GB，单独下载。默认不采集。请只接入可信项目，已确认的片段可能经客户端发送给其模型。详见[使用步骤、命令行及撤销](docs/guide.zh-CN.md#自动记忆)。
+- **智能归档（默认）** 从接入后的新对话中直接保留能核实的用户原句，包括明确决定、纠正和实测经验。助手推测、单独一句“同意”、提议、疑问、旁句另有限制或存在冲突的内容不会直接归档。明确更正可替代同一主题下唯一的旧智能记录，人工确认的记录保留。
+- **逐条审核** 新提炼的记录先待审。切换方式不改变项目的采集开关，不追认已有候选或之前按逐条审核排队的对话。手工记录、历史导入和旧版 `KB_LEARN` 继续待审。
+
+在「审核与撤销」里核对原句和来源，确认、拒绝候选，或撤销智能归档。**智能归档和人工确认的内容可能随助手上下文发给模型提供方。** 只接入可信项目。详见[接入、模式切换和撤销命令](docs/guide.zh-CN.md#自动记忆)。
 
 ## 如何导入自己的知识？
 
 在 Ubuntu 24.04 x86_64 或 WSL2 Ubuntu 中操作。命令在**知识大脑安装目录**运行，`KB_ROOT` 指向**你平时用 Codex 开发的项目**。引擎会在本机创建和管理 PostgreSQL，资料保存在安装目录的 `local/main`。无需手动建库或配置数据库账号。
 
-**1. 更新并启动引擎。** 请按安装方式选择。
-
-- **Windows 桌面版**可直接用[图形界面](windows/README.md)。已安装 v4.1.x 的用户还需要[升级 WSL 引擎](docs/guide.zh-CN.md#升级已有安装)。
-- **Ubuntu 压缩包**首次使用请[解包并安装](#ubuntu)，然后在安装目录运行 `./full start`，跳到第 2 步。已有 v4.1.x 请先[升级](docs/guide.zh-CN.md#升级已有安装)。
-- **Git 克隆**请在 `knowledge-brain` 的 `main` 分支目录执行下面的命令。首次使用请先确认[安装条件](docs/guide.zh-CN.md#先跑一次演示)。如果原实例正在运行，先在方便中断服务时执行 `./full stop`。
+**1. 安装并启动引擎。** 4.2.1 为本地构建版。已有 4.1.x 或 4.2.0 请先[备份并升级](docs/guide.zh-CN.md#升级已有安装)，Windows 需同时更新 WSL 引擎和桌面程序。首次使用请[安装 Ubuntu 引擎](#ubuntu)或[编译桌面端](windows/README.md#从源码编译)。也可在已取得的 4.2.1 源码根目录直接启动。
 
 ```bash
-git pull --ff-only &&
 chmod 700 . &&
 ./full setup &&
 ./full start
@@ -65,20 +63,18 @@ printf '%s\n' '{"query":"消息队列"}' | ./full search
 ## 一条需求如何接上项目历史
 
 1. **提需求时自动找线索。** 在 Codex 中配置并启用 [`UserPromptSubmit` Hook](kb/hook.py) 后，系统会在你提交相关问题时主动检索当前项目。命中时最多提示 3 条记录的修订号、版本和状态，助手再按需读取原文。
-2. **做决定时留下依据。** 把任务进度、决策理由、验证结果记在同一主题下，关联具体文件和行号。新记录先待审，确认替代关系后保留旧版。文件被改动、删除，或结论互相冲突时，助手可以看见警示。
+2. **做决定时留下依据。** 把任务进度、决策理由、验证结果记在同一主题下，关联具体文件和行号。手动记录先待审，确认替代关系后保留旧版。文件被改动、删除，或结论互相冲突时，助手可以看见警示。
 3. **换客户端后继续。** 记下上次做到哪一步、还有什么没验证。下次换个助手也能查到这条记录。作者已在个人环境中通过受控连接让 Codex 和 ChatGPT 网页端共用项目知识。公开版提供本地 MCP，网页端需要单独配置连接。
 
-## 选择安装包
+## 本地构建
 
-下载后请核对 [SHA256SUMS](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/SHA256SUMS)。从 4.1.x 升级时，Windows 用户需同时[更新 WSL 引擎](docs/guide.zh-CN.md#升级已有安装)。使用 MCPB 的用户请下载下表中的 4.2.0 连接包。
+4.2.1 请在同版源码根目录执行以下命令，生成 Ubuntu 引擎包和校验文件。可选只读 MCPB 使用 `python3 -B tools/build_mcpb.py --output-dir dist --server-json dist/server.json` 构建。Windows x64 需要 .NET Framework 4.8 和 WSL2 Ubuntu，详见[桌面编译说明](windows/README.md#从源码编译)。
 
-| 点击下载 | 运行要求 |
-| --- | --- |
-| [`knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz`](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz) | Ubuntu 24.04 x86_64、Python 3.12、systemd 用户服务 |
-| [`knowledge-brain-4.2.0-windows-x64.zip`](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/knowledge-brain-4.2.0-windows-x64.zip) | Windows x64、.NET Framework 4.8、WSL2 Ubuntu 24.04 及上述依赖，程序未签名 |
-| [`knowledge-brain-4.2.0.mcpb`](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.0/knowledge-brain-4.2.0.mcpb) | 可选只读连接包。使用相同版本的引擎，旧连接包校验不兼容 |
+```bash
+python3 -B tools/package.py "$PWD/dist"
+```
 
-从源码构建时，在源码根目录执行 `python3 -B tools/package.py "$PWD/dist"` 和 `python3 -B tools/build_mcpb.py --output-dir dist --server-json dist/server.json`。桌面编译见 [Windows 说明](windows/README.md)。
+[已发布的历史版 4.2.0](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.0) 沿用逐条审核流程。
 
 ## 跑一遍决策回溯演示
 
@@ -86,11 +82,12 @@ printf '%s\n' '{"query":"消息队列"}' | ./full search
 
 ### Ubuntu
 
-在下载目录执行。请选择全新的 Linux 文件系统目录，路径不含空格，建议在 75 字节内。
+在本地构建生成的 `dist` 目录执行。请选择全新的 Linux 文件系统目录，路径不含空格，建议在 75 字节内。
 
 ```bash
+sha256sum -c knowledge-brain-4.2.1-ubuntu-x86_64.tar.gz.sha256 &&
 mkdir -m 700 "$HOME/knowledge-brain-4.2" &&
-tar -xzf knowledge-brain-4.2.0-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.2" &&
+tar -xzf knowledge-brain-4.2.1-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.2" &&
 cd "$HOME/knowledge-brain-4.2" &&
 ./full setup &&
 ./full demo
@@ -103,13 +100,13 @@ cd "$HOME/knowledge-brain-4.2" &&
 ![Windows 桌面版在合成项目中查阅投递决策](docs/windows.png)
 
 1. 用 `wsl -l -v` 确认已有 WSL2 Ubuntu 24.04，并按 [Microsoft 的说明](https://learn.microsoft.com/zh-cn/windows/wsl/systemd)启用 systemd。Ubuntu 内需满足前文的安装条件。
-2. 解压 ZIP，双击 `KnowledgeBrain.exe`，打开「本地服务」。填写发行版名称，如 `Ubuntu` 或 `Ubuntu-24.04`。首次安装选择新目录，点「安装引擎」，完成后点「启动」。如果已有同版引擎，直接填写原目录并启动。
+2. 双击同版构建生成的  `KnowledgeBrain.exe`，打开「本地服务」。填写发行版名称，如 `Ubuntu` 或 `Ubuntu-24.04`。首次安装选择新目录，点「安装引擎」，完成后点「启动」。如果已有同版引擎，直接填写原目录并启动。
 3. 初次体验可沿用 `demo-app` 和 `@example`，点击「登记项目」。其中 `@example` 指当前引擎的 `examples` 目录。也可改用已有的 WSL 路径，例如 `/mnt/c/src/my-project`。
 4. 在「记录知识」写下决定和理由，再切到「搜索知识」验证。关闭窗口后，正在运行的引擎可以继续服务 MCP。需要停机时回到「本地服务」点「停止」。
 
 桌面界面使用中文。知识审阅、导入导出、备份和完整回归可在相同目录下通过 Ubuntu 命令行完成。[Windows 构建与故障排查](windows/README.md)
 
-使用 v4.2.0 桌面端和配套引擎时，可以在左侧登记自己的 WSL 项目目录，打开「初始化本地知识」，选择普通文档、项目归档或 Codex 历史。点击「预览导入范围」，核对后点「确认导入」。默认只选普通文档。[桌面使用说明](windows/README.md)
+使用 v4.2.1 桌面端和配套引擎时，可以在左侧登记自己的 WSL 项目目录，打开「初始化本地知识」，选择普通文档、项目归档或 Codex 历史。点击「预览导入范围」，核对后点「确认导入」。默认只选普通文档。[桌面使用说明](windows/README.md)
 
 ## 把第一条知识交给助手
 
@@ -123,7 +120,7 @@ printf '%s\n' '{"topic":"outbox","title":"离线时如何投递","body":"下游�
 printf '%s\n' '{"query":"为什么使用发件箱？"}' | ./full search
 ```
 
-新记录先标记为待审。通过 `./full pending` 查看，再用返回的修订号复核。默认查询排除已替代、已退役和已拒绝的记录。依据文件变化、找不到原文、同一主题有冲突时，先核实再采用。操作细节见[保存和复核](docs/guide.zh-CN.md#保存和复核)。
+手动记录先标记为待审。通过 `./full pending` 查看，再用返回的修订号复核。默认查询排除已替代、已退役和已拒绝的记录。依据文件变化、找不到原文、同一主题有冲突时，先核实再采用。操作细节见[保存和复核](docs/guide.zh-CN.md#保存和复核)。
 
 ## 接入 MCP
 
@@ -166,7 +163,7 @@ args = ["--distribution", "Ubuntu", "--exec", "/home/alex/knowledge-brain-4.2/fu
 - 每个项目可登记多个根目录，查询按项目隔离。服务为单个可信 Linux 用户设计，同一系统账户下的进程可访问该账户的数据。
 - PostgreSQL 16 保存原文、修订和审阅，pgvector 保存向量。全文和向量候选经 LlamaIndex 融合，再按需使用本地 BGE 精排。`./full status` 可查看实际加载情况。
 - 主库在 `local/main`，测试库在 `local/qa`。主库有记录后每天备份，备份与导出文件可能包含原文，默认未加密。请勿上传安装目录、日志或备份。
-- 接入助手后，请求返回的内容可能由宿主发送给它使用的模型。请先确认客户端的数据处理规则，避免录入密钥或隐私内容。采集与提示钩子默认关闭。
+- 接入助手后，请求返回的内容可能由宿主发送给它使用的模型。请先确认客户端的数据处理规则，避免录入密钥或隐私内容。采集与提示钩子默认关闭。智能归档在交换文件中标为 `candidate`，接收方需重新审核。撤销会将记录退役，无法收回已发送的内容。
 - `./full check` 运行隔离回归，验证真实检索、项目边界、MCP 和备份恢复。`./full stop` 关闭当前目录的主服务。升级前请保留独立备份，4.0 数据目录不能直接给 4.2 使用。
 
 ## 致谢与第三方许可

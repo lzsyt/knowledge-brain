@@ -6,6 +6,9 @@ CREATE TABLE IF NOT EXISTS kb_project (
 );
 -- 开关只影响显式接入的客户端。原有 4.1 数据库在升级时补列，登记项目不会触发采集。
 ALTER TABLE kb_project ADD COLUMN IF NOT EXISTS archive_enabled boolean NOT NULL DEFAULT true;
+-- 接入权限与审核方式独立。升级保留原有暂停状态，只有新增的配对发言可走智能归档。
+ALTER TABLE kb_project ADD COLUMN IF NOT EXISTS archive_mode text NOT NULL DEFAULT 'smart'
+    CHECK (archive_mode IN ('smart','manual'));
 -- 每个工程可登记多个根，根归属按最深匹配规则解析。
 CREATE TABLE IF NOT EXISTS project_root (
     root text PRIMARY KEY,
@@ -20,10 +23,20 @@ CREATE TABLE IF NOT EXISTS memory_revision (
     body text NOT NULL,
     kind text NOT NULL,
     state text NOT NULL DEFAULT 'candidate'
-        CHECK (state IN ('candidate','confirmed','superseded','rejected','retired')),
+        CHECK (state IN ('candidate','archived','confirmed','superseded','rejected','retired')),
     evidence jsonb NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+-- 自动归档不冒充人工确认。旧安装只在首次升级时扩展状态约束，不批量改动修订。
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM pg_constraint WHERE conrelid='memory_revision'::regclass
+               AND conname='memory_revision_state_check' AND pg_get_constraintdef(oid) NOT LIKE '%archived%') THEN
+        ALTER TABLE memory_revision DROP CONSTRAINT memory_revision_state_check,
+            ADD CONSTRAINT memory_revision_state_check
+            CHECK (state IN ('candidate','archived','confirmed','superseded','rejected','retired'));
+    END IF;
+END $$;
 -- 以项目锁串行分配版本。此索引用于同主题历史、替代关系和冲突判断。
 CREATE INDEX IF NOT EXISTS memory_topic ON memory_revision(project,topic,version DESC);
 CREATE TABLE IF NOT EXISTS review_event (
@@ -78,4 +91,6 @@ CREATE TABLE IF NOT EXISTS auto_turn (
     attempts integer NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS auto_turn_session ON auto_turn(session_hash, id);
+-- 旧队列及逐条审核期间的发言始终待审，切回智能模式不会放宽历史采集条件。
+ALTER TABLE auto_turn ADD COLUMN IF NOT EXISTS smart boolean NOT NULL DEFAULT false;
 COMMIT;

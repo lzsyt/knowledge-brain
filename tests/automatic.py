@@ -73,7 +73,8 @@ def verify(home):
     checks["only_enabled_roots"] = not queued(primary) and not queued(other)
     automatic.settings(other,*key,"enable")
     for text in ("不要归档这次讨论", "token=only-synthetic-test", "请不要记录本次讨论",
-                 "请勿收集本轮对话。", "这次聊天不要存档。", "Please do not archive this conversation.",
+                 "请勿收集本轮对话。", "这次聊天不要存档。", "请不要保留本次对话。" + prompt,
+                 "这次聊天不要留档。" + prompt, "Please do not archive this conversation.",
                  "Don’t save this. We decided on Redis."):
         send(primary,text,3)
         send(primary,answer,3,response=True)
@@ -214,6 +215,184 @@ def verify(home):
                                      and not counts()[moved.project]["connected"]
                                      and manage(moved,"enable",**options) is None)
     checks["windows_mapping"] = event.linux_directory(r"D:\中文 工作区\api","windows")=="/mnt/d/中文 工作区/api"
+    # 4.2.1 的核心验收从干净项目开始，不允许插入一次 confirm 来让跨端测试通过。
+    smart_root = home / "smart"
+    smart_root.mkdir()
+    smart = Brain(project + "-smart", smart_root)
+    for name in ("codex", "dsh", "claude"):
+        automatic.settings(smart, name, "wsl", "enable")
+
+    def discuss(text, reply=answer, *, switch=False, source="codex", retry=False):
+        """只模拟模型给出的排序，真实执行选句、权限复查、入库和索引。"""
+        send(smart, text, 111, source=source)
+        send(smart, reply, 111, source=source, response=True)
+        if retry:
+            # 只将本测试项目的合成轮次置为重试，不等待真实的五分钟间隔。
+            with smart.db(write=True) as db:
+                db.execute("""
+                    UPDATE auto_turn SET attempts=1,updated_at=now()-interval '6 minutes'
+                     WHERE project=%s AND prompt=%s
+                """, (smart.project, text))
+
+        def rank(_session, _tokenizer, _ids, n):
+            """切换审核方式发生在推理期间，重现保存前的竞态。"""
+            if switch:
+                automatic.set_mode(smart, "manual")
+                automatic.set_mode(smart, "smart")
+            return list(range(n, -1, -1))
+
+        with patch.object(summarize, "_load", return_value=(None, None)), \
+                patch.object(summarize, "_prompt", return_value=[]), patch.object(summarize, "_rank", rank):
+            assert conversation.process(0)
+
+    def archived():
+        """按用户能看到的自动归档列表验收。"""
+        return automatic.command(smart, {"action":"archived"})["items"]
+
+    discuss(prompt)
+    auto_id = archived()[0]["id"]
+    row = smart.read(auto_id)
+    detail = manage(smart, "read", id=auto_id)
+    checks["default_smart"] = (counts()[smart.project]["mode"] == "smart" and not smart.pending()["items"]
+                               and row["state"] == row["status"] == "archived" and not row["reviews"]
+                               and row["body"] == prompt and detail["automatic"] and answer in detail["quote"])
+    for name in ("claude","dsh"):
+        reply = send(smart,question,112,source=name)
+        hint = reply.get("hookSpecificOutput",{}).get("additionalContext","")
+        checks["no_review_"+name] = prompt in hint and "智能归档" in hint and "合成引文标记" not in hint
+        send(smart,"",112,source=name,response=True)
+    exported = home / "smart.jsonl"
+    portable.export_file(smart,exported)
+    item = json.loads(exported.read_text().splitlines()[1])
+    checks["portable_downgrade"] = (item["source"]["state"] == "candidate" and
+                                    "合成引文标记" not in exported.read_text())
+    checks["foreign_retire_denied"] = manage(other,"retire",id=auto_id,reason="其他项目") is None
+    assert manage(smart,"retire",id=auto_id,reason="撤销自动结论")["ok"]
+    discuss(prompt,"收到实施结论。",source="claude")
+    checks["withdraw_final"] = (not archived() and not smart.pending()["items"]
+                                and smart.read(auto_id)["status"]=="retired"
+                                and not send(smart,question,113,source="dsh"))
+    send(smart,"",113,source="dsh",response=True)
+    assert manage(smart,"mode",mode="manual")
+    discuss("我们决定支付网关采用同步校验。")
+    pending = smart.pending()["items"][0]["id"]
+    checks["manual_isolated"] = (not archived() and counts()[project]["mode"]=="smart"
+                                 and manage(smart,"mode",mode="unexpected") is None
+                                 and manage(smart,"retire",id=pending,reason="不是自动项") is None)
+    assert manage(smart,"mode",mode="smart")
+    discuss("我们决定图片缓存使用对象存储。",switch=True)
+    checks["manual_in_flight"] = (not archived() and len(smart.pending()["items"])==2
+                                  and smart.read(pending)["state"]=="candidate")
+    discuss("我们决定配送通知采用同步请求。")
+    original_id = archived()[0]["id"]
+    discuss("更正，配送通知改为异步队列。")
+    changed_id = archived()[0]["id"]
+    checks["correction"] = (smart.read(original_id)["status"]=="superseded"
+                            and smart.read(changed_id)["status"]=="archived"
+                            and smart.read(original_id)["reviews"][-1]["related_id"]==changed_id)
+    discuss("我们决定配送通知采用邮件。")
+    competing = smart.pending()["items"][-1]["id"]
+    checks["conflicting_claim"] = (smart.read(changed_id)["status"]=="conflict" and
+                                   smart.read(competing)["status"]=="candidate")
+    assert manage(smart,"reject",id=competing,reason="不采纳邮件")
+    checks["resolve_conflict"] = smart.read(changed_id)["status"]=="archived"
+    discuss("取消配送通知的异步队列方案。")
+    checks["cancel_prior"] = len(archived())==1 and smart.read(changed_id)["state"]=="superseded"
+    discuss("我们决定配送通知采用本地发件箱。")
+    newest = smart.pending()["items"][-1]["id"]
+    assert manage(smart,"confirm",id=newest,reason="确认新方案")
+    checks["manual_resolution"] = not archived() and smart.read(newest)["status"]=="confirmed"
+    prior = smart.remember("human-decision","账单推送","使用异步队列发送，禁止同步请求。")
+    smart.review(prior["id"],"confirm","先前人工决定")
+    discuss("更正，账单推送改为同步请求。")
+    checks["human_preserved"] = (not archived() and smart.read(prior["id"])["status"]=="confirmed"
+                                 and "账单推送" in smart.pending()["items"][-1]["title"])
+    discuss("我们决定通知中心使用独立队列。仅测试环境，生产不变。")
+    checks["qualified_pending"] = not archived() and "通知中心" in smart.pending()["items"][-1]["title"]
+    discuss("实测批处理缩短了数据库锁等待时间。")
+    checks["experience"] = len(archived())==1 and archived()[0]["kind"]=="experience"
+    discuss("更正，账单重试改为独立队列。")
+    newer = archived()[-1]["id"]
+    discuss("更正，账单重试改为同步等待。",retry=True)
+    checks["delayed_retry"] = (smart.read(newer)["state"]=="archived" and
+                               smart.read(newer)["status"]=="conflict" and
+                               "同步等待" in smart.pending()["items"][-1]["title"])
+
+    def recalled(question, source):
+        """返回另一助手真正收到的自动提示，清掉提问占位，避免混入下一组提炼。"""
+        data = send(smart,question,114,source=source)
+        send(smart,"",114,source=source,response=True)
+        return data.get("hookSpecificOutput",{}).get("additionalContext","")
+
+    # 同一句中的两项决定必须各有独立主题，纠正一项不能丢掉另一项或召回旧版。
+    before = len(archived())
+    discuss("订单通知走消息队列，支付校验保持同步。")
+    pair = {item["title"]:item["id"] for item in archived()[before:]}
+    checks["separate_topics"] = set(pair)=={"订单通知走消息队列","支付校验保持同步。"}
+    notice = pair["订单通知走消息队列"]
+    payment = pair["支付校验保持同步。"]
+    discuss("推荐订单通知改为同步请求。")
+    discuss("订单通知改为同步请求怎么样")
+    discuss("订单通知改为同步请求会不会影响性能")
+    discuss("更正，订单通知改为你说的方案。")
+    checks["proposal_not_correction"] = (smart.read(notice)["status"]=="archived" and
+                                        len(archived())==before+2)
+    discuss("更正，支付校验改为异步队列。")
+    checks["partial_correction"] = (smart.read(notice)["status"]=="archived" and
+                                    smart.read(payment)["status"]=="superseded")
+    for name in ("claude","dsh"):
+        context = recalled("本项目支付校验之前走同步还是异步队列？",name)
+        checks["corrected_only_"+name] = ("支付校验改为异步队列" in context and
+                                          "支付校验保持同步" not in context and
+                                          "订单通知走消息队列" in recalled("订单通知之前怎么发？",name))
+    discuss("我们决定搜索缓存采用本地文件。只在沙盒生效。")
+    checks["scope_kept_pending"] = (len(archived())==before+2 and
+                                    "搜索缓存" in smart.pending()["items"][-1]["title"])
+
+    # 第二条带有补充理由时，修改第一条仍不得影响第二条；原因不能被当作独立主题。
+    discuss("我们决定库存扣减采用异步队列，余额校验必须同步，因为不能重复扣款。")
+    stock, balance = archived()[-2:]
+    discuss("更正，库存扣减改为同步校验。")
+    checks["reason_in_second_clause"] = (smart.read(stock["id"])["state"]=="superseded" and
+                                         smart.read(balance["id"])["status"]=="archived" and
+                                         smart.read(balance["id"])["body"]=="余额校验必须同步，因为不能重复扣款。")
+    discuss("更正，余额校验改为异步请求。")
+    checks["correction_with_reason"] = smart.read(balance["id"])["state"]=="superseded"
+
+    # 同一更正原句在中间发生另一次变更后可以重新生效，重试和连续复述不能新建版本。
+    original = "更正，报表生成改为同步请求。"
+    discuss(original)
+    first = archived()[-1]["id"]
+    discuss("更正，报表生成改为异步队列。")
+    middle = archived()[-1]["id"]
+    discuss(original,retry=True)
+    checks["old_retry_not_reactivated"] = smart.read(middle)["status"]=="archived"
+    discuss(original)
+    last = archived()[-1]["id"]
+    discuss(original)
+    checks["return_to_previous"] = (first<middle<last and archived()[-1]["id"]==last and
+                                    smart.read(first)["state"]==smart.read(middle)["state"]=="superseded" and
+                                    smart.read(last)["body"]==original and smart.read(last)["status"]=="archived")
+
+    # 逐条审核的更正在用户确认前不干扰原版，确认后正常进入自动召回。
+    assert manage(smart,"mode",mode="manual")
+    discuss("更正，报表生成改为离线任务。")
+    correction = smart.pending()["items"][-1]["id"]
+    checks["manual_before_confirm"] = (smart.read(last)["status"]=="archived" and
+                                       smart.read(correction)["status"]=="candidate")
+    result = manage(smart,"confirm",id=correction,reason="核对报表需求")
+    checks["manual_correction"] = (result["ok"] and not result["conflict"] and
+                                   smart.read(last)["status"]=="superseded" and
+                                   smart.read(correction)["status"]=="confirmed" and
+                                   "报表生成改为离线任务" in recalled("之前报表生成使用离线任务吗？","claude"))
+    discuss("更正，报表生成改为定时任务。")
+    disputed = smart.pending()["items"][-1]["id"]
+    result = manage(smart,"confirm",id=disputed,reason="另一条人工记录不允许自动覆盖")
+    checks["human_conflict_visible"] = (result["ok"] and result["conflict"] and
+                                        smart.read(correction)["state"]=="confirmed" and
+                                        smart.read(disputed)["status"]=="conflict")
+    for name in ("codex","dsh","claude"):
+        automatic.settings(smart,name,"wsl","disable")
     return {"ok":all(checks.values()),"checks":checks}
 
 
