@@ -2,7 +2,7 @@
 
 **Pick up the next coding session where the last one left off.** Knowledge Brain keeps decisions, review notes and file references on your machine. Codex and other MCP clients can look them up across sessions.
 
-[中文](README.md) · [v4.1.0 downloads](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.0) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[中文](README.md) · [v4.1.0 downloads](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.0) · [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## The new design passed testing. Is it live?
 

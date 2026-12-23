@@ -2,7 +2,7 @@
 
 **换个会话，不必从头讲项目背景。** 知识大脑把项目里的技术决策、变更理由和文件依据留在本地，供 Codex 和其他 MCP 客户端查阅。
 
-[English](README.en.md) · [下载 v4.1.0](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.0) · [操作手册](docs/guide.zh-CN.md) · [MCP 接入](#接入-mcp) · [致谢与第三方许可](#致谢与第三方许可)
+[English](README.en.md) · [下载 v4.1.0](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.1.0) · [MCP 官方目录](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [操作手册](docs/guide.zh-CN.md) · [MCP 接入](#接入-mcp) · [致谢与第三方许可](#致谢与第三方许可)
 
 ## 新方案测过了，线上就一定在用吗？
 
