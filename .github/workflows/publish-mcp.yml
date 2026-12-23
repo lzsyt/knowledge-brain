@@ -1,0 +1,20 @@
+name: Publish MCP 4.1.0
+on: workflow_dispatch
+permissions:
+  id-token: write
+jobs:
+  publish:
+    if: github.repository == 'lzsyt/knowledge-brain' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify and publish 4.1.0
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/modelcontextprotocol/registry/releases/download/v1.8.41/mcp-publisher_linux_amd64.tar.gz -o tool.tgz
+          echo '19c312e8ca959461cdcd66dd64439a0cbfba0ba0ad546faf9ab2b69d66955821  tool.tgz' | sha256sum -c -
+          tar xzf tool.tgz mcp-publisher
+          curl -fsSL https://raw.githubusercontent.com/lzsyt/knowledge-brain/v4.1.0/server.json -o server.json
+          echo '64d684c23473590f098cb249d16c7139085c8789ac8cd4594fcd8a3571580d3d  server.json' | sha256sum -c -
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing
