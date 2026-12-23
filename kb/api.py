@@ -46,6 +46,11 @@ def _id(value):
     return value
 
 
+def discussion_topic(body):
+    """实时采集与历史导入按相同的规范化原句识别重复讨论。"""
+    return "discussion-" + sha256(" ".join(body.casefold().split()).encode()).hexdigest()
+
+
 class Brain:
     """一个实例固定服务一个项目。首次登记写入根目录，以后不能通过请求切换。"""
 
@@ -176,8 +181,7 @@ class Brain:
                     raise ValueError("采集目录已不属于当前项目")
             for item in items:
                 body = _text(item["body"], 1024)
-                key = ("discussion-" + sha256(" ".join(body.casefold().split()).encode()).hexdigest()
-                       if topic is None else _text(topic, 160))
+                key = discussion_topic(body) if topic is None else _text(topic, 160)
                 if conn.execute("SELECT 1 FROM memory_revision WHERE project=%s AND topic=%s AND body=%s",
                                 (self.project, key, body)).fetchone():
                     continue

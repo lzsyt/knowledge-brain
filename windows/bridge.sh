@@ -30,9 +30,19 @@ cd -- "$dir"
 case "$op" in
     install) exec ./full setup ;;
     start|stop|status) exec ./full "$op" ;;
-    register|remember|search|read)
+    register|init|remember|search|read)
         if [[ "$root" == @example ]]; then root="$dir/examples"; fi
         [[ "$root" == /* && -d "$root" ]] || exit 64
+        if [[ "$op" == init ]]; then
+            # 仅接受来源枚举和可选的预览摘要。没有摘要时只预览。
+            read -r source digest
+            [[ "$source" =~ ^(markdown|codex|both)$ ]] || exit 65
+            if [[ -n "$digest" ]]; then
+                [[ "$digest" =~ ^[a-f0-9]{64}$ ]] || exit 65
+                exec ./full import --project "$project" --root "$root" --source "$source" --confirm "$digest"
+            fi
+            exec ./full import --project "$project" --root "$root" --source "$source"
+        fi
         exec ./full "$op" --project "$project" --root "$root"
         ;;
     *) exit 65 ;;

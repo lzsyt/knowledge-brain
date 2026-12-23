@@ -56,6 +56,28 @@ Run `wsl -l -v` to check the distribution name and WSL version. Follow [Microsof
 
 Register a project using **登记项目**. The default `@example` means the engine’s `examples` directory. You can enter a Linux project root such as `/mnt/c/src/project`. Use **记录知识** to save a draft and **搜索知识** to search and inspect evidence. Advanced operations use the CLI in the same WSL directory. See the [Windows notes](windows/README.md).
 
+## Initialize a project from local sources
+
+This feature requires the engine built from this source tree. The published v4.1.0 downloads predate it. Registration alone never scans files or conversations. In a matching Windows build, select **初始化本地知识** after registering your own WSL project. Markdown is selected by default. Use **预览导入范围** to preview, then **确认导入** to import.
+
+From the engine directory on Ubuntu or WSL, replace the project ID and path before running these commands.
+
+```bash
+./full start
+export KB_PROJECT=my-project KB_ROOT=/absolute/path/to/my-project
+./full register
+./full import --source markdown
+```
+
+Choose `markdown` for project documents, `codex` for matching user statements from local Codex sessions, or `both`. Review the counts and sample paths. Keep the same source and replace the placeholder with the returned `preview` value.
+
+```bash
+./full import --source markdown --confirm '<preview>'
+./full pending
+```
+
+The importer checks the selected root, skips duplicates and creates searchable candidates. Session collection is opt-in and uses the Linux user's `CODEX_HOME` (default `~/.codex`). It ignores assistant replies, tool output and sessions spanning multiple registered roots. Filters can miss private data. Only import sources you trust. See the [source and privacy rules](docs/guide.zh-CN.md#初始化本地知识).
+
 ## Record a decision and use it from MCP
 
 From the engine directory, start the main instance and register a directory. Registration establishes a project boundary. It does not read your files or chat history.

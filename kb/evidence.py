@@ -1,5 +1,6 @@
 """知识依据只保存定位信息和摘要。源文件变化不会自动推翻用户的决定。"""
 
+from contextlib import contextmanager
 import hashlib
 import os
 from pathlib import Path
@@ -50,8 +51,9 @@ def _parts(path):
     return parts
 
 
-def _read(root, parts):
-    """逐级打开目录且不跟随符号链接，拒绝硬链接、设备、管道及读取期间变化的文件。"""
+@contextmanager
+def open_regular(root, parts):
+    """逐级打开已校验的路径，拒绝链接、设备、管道以及读取期间发生变化的文件。"""
     base = Path(root)
     if base.anchor != "/" or ".." in base.parts or base == base.parent:
         raise ValueError("项目根目录无效")
@@ -70,14 +72,23 @@ def _read(root, parts):
         os.close(fd)
     with os.fdopen(file_fd, "rb") as src:
         before = os.fstat(src.fileno())
-        if (not os.path.samestat(info, before) or not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
-                or before.st_size > _MAX_BYTES):
+        if not os.path.samestat(info, before) or not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            raise ValueError("只接收无链接的普通文件")
+        yield src
+        after = os.fstat(src.fileno())
+        if before.st_ctime_ns != after.st_ctime_ns or before.st_size != after.st_size:
+            raise ValueError("文件正在变化，请稍后重试")
+
+
+def _read(root, parts):
+    """文档证据保留原有大小限制，会话读取另按行限制。"""
+    with open_regular(root, parts) as src:
+        size = os.fstat(src.fileno()).st_size
+        if size > _MAX_BYTES:
             raise ValueError("只支持 1 MiB 以内的普通文件")
         data = src.read(_MAX_BYTES + 1)
-        after = os.fstat(src.fileno())
-    if (before.st_ctime_ns != after.st_ctime_ns or before.st_size != len(data)
-            or len(data) > _MAX_BYTES):
-        raise ValueError("文件正在变化，请稍后重试")
+        if len(data) != size:
+            raise ValueError("文件正在变化，请稍后重试")
     return data
 
 
@@ -112,7 +123,7 @@ def _bounds(start, end):
 
 
 def _snapshot(root, path, start, end, roots):
-    """按原始字节计算全文及指定行范围的摘要，保留行尾，绝不返回文件正文。"""
+    """在同一次安全读取中获取文件及证据，公开核验接口只返回摘要。"""
     parts = _parts(path)
     base = Path(root)
     directory = base.joinpath(*parts[:-1])
@@ -135,14 +146,15 @@ def _snapshot(root, path, start, end, roots):
     while directory != base and not os.path.lexists(directory / ".git"):
         directory = directory.parent
     commit = _head(directory)
-    return dict(path=path, sha256=full, start=start, end=end, excerpt_sha256=excerpt,
-                commit=commit, git_root=str(directory.relative_to(base)) if commit else None)
+    proof = dict(path=path, sha256=full, start=start, end=end, excerpt_sha256=excerpt,
+                 commit=commit, git_root=str(directory.relative_to(base)) if commit else None)
+    return proof, raw
 
 
 def capture(root, path, start=None, end=None, *, roots=None):
     """以调用方登记的项目根目录为边界，采集一个可独立复核的文件引用。"""
     try:
-        snap = _snapshot(root, path, *_bounds(start, end), roots)
+        snap, _ = _snapshot(root, path, *_bounds(start, end), roots)
     except (OSError, TypeError, UnicodeError):
         raise ValueError("无法安全读取项目证据") from None
     if not snap["excerpt_sha256"]:
@@ -162,7 +174,7 @@ def verify(root, evidence, *, roots=None):
             raise ValueError("无效的证据基准")
         if "root" in evidence and str(root) != evidence["root"]:
             raise ValueError("已采集证据的项目根目录不一致")
-        current = _snapshot(root, evidence["path"], start, end, roots)
+        current, _ = _snapshot(root, evidence["path"], start, end, roots)
     except FileNotFoundError:
         return {"status": "missing", "reason": "文件或项目目录已缺失"}
     except (OSError, TypeError, ValueError, KeyError, AttributeError):

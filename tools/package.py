@@ -18,11 +18,11 @@ mcpb/README.md mcpb/manifest.json mcpb/server/launch.py tools/build_mcpb.py serv
 full README.md requirements-bge.lock requirements-llamaindex.lock examples/delivery.ini sql/schema.sql
 kb/__init__.py kb/api.py kb/cli.py kb/client.py kb/database.py kb/evidence.py kb/hook.py
 kb/learn.py kb/llama_fusion.py kb/maintenance.py kb/mcp.py kb/model.py kb/portable.py kb/retrieval.py
-kb/scope.py kb/service.py
+kb/scope.py kb/service.py kb/initialize.py
 tests/__init__.py tests/acceptance.py tests/client.py tests/compare.py tests/demo.py
 tests/features.py tests/full_acceptance.py tests/holdout.py tests/integration.py tests/recovery.py
 tests/lifecycle41.py tests/independent41.py tests/scale.py tests/test_evidence.py tests/test_hook.py tests/test_models.py
-tests/test_fusion.py tests/test_portable.py tests/test_retrieval.py tests/test_scope.py
+tests/test_fusion.py tests/test_initialize.py tests/test_portable.py tests/test_retrieval.py tests/test_scope.py
 tools/setup.sh tools/env.sh tools/launch.sh tools/pg.sh tools/service.sh tools/get-model.sh
 tools/check.sh tools/backup.sh tools/package.py
 """.split())

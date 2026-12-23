@@ -63,9 +63,33 @@ cd "$HOME/knowledge-brain-4.1" &&
 
 桌面界面使用中文。知识审阅、导入导出、备份和完整回归可在相同目录下通过 Ubuntu 命令行完成。[Windows 构建与故障排查](windows/README.md)
 
+## 初始化本地知识
+
+**已有项目可以先导入本地资料。** 此功能需要使用当前源码构建的引擎和桌面端，已发布的 v4.1.0 下载包不含此入口。登记项目不会自动读取文档或会话。
+
+Windows 用户在左侧登记自己的 WSL 项目目录，打开「初始化本地知识」，选好来源后点「预览导入范围」。默认只选 Markdown。核对数量和文档示例后点「确认导入」，再用项目里的关键词搜索。
+
+在 Ubuntu 或 WSL 的引擎目录中执行以下命令，先换成自己的项目标识和绝对路径。
+
+```bash
+./full start
+export KB_PROJECT=my-project KB_ROOT=/absolute/path/to/my-project
+./full register
+./full import --source markdown
+```
+
+预览只读。只看 Codex 历史用 `--source codex`，两者都选用 `--source both`。确认时保留同一来源，将下方占位符替换为预览返回的 `preview` 值。
+
+```bash
+./full import --source markdown --confirm '<preview>'
+./full pending
+```
+
+新记录均为待审，可立即搜索。会话只提取符合规则的用户原句，不保存整段聊天。重复导入会跳过已有内容。请先核对[读取范围、隐私和去重规则](docs/guide.zh-CN.md#初始化本地知识)。
+
 ## 把第一条知识交给助手
 
-进入安装目录执行以下命令。登记只建立项目和路径的关联。引擎不会扫描项目或自动导入历史聊天。
+也可以手动记录。进入安装目录执行以下命令。登记只建立项目和路径的关联。
 
 ```bash
 ./full start

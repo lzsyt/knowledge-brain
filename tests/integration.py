@@ -11,6 +11,7 @@ import time
 from unittest.mock import patch
 
 from kb.api import Brain
+from kb.initialize import initialize
 from kb.model import encoder
 from kb import retrieval
 
@@ -22,6 +23,70 @@ def rejected(call):
     except ValueError:
         return True
     return False
+
+
+def check_init(root, checks):
+    """用全新登记和虚构会话验证预览、事务回滚、并发去重、索引与证据追踪。"""
+    root.mkdir()
+    project = "init-" + secrets.token_hex(4)
+    brain = Brain(project, root)
+    ro = Brain(project, root, readonly=True)
+    doc = root / "README.md"
+    original = "支持离线回放和消息重试。"
+    doc.write_text(original)
+    home = root.parent / "fixture-codex"
+    (home / "sessions").mkdir(parents=True)
+    note = "我们决定只保存一份发送回执。"
+    entries = [dict(type="session_meta", payload=dict(cwd=str(root))),
+               dict(type="event_msg", payload=dict(type="user_message", message=note))]
+    (home / "sessions" / "demo.jsonl").write_text("".join(json.dumps(e) + "\n" for e in entries))
+    with patch.dict(os.environ, CODEX_HOME=str(home)):
+        def cli(*args):
+            """走实际 import 命令，确认旧交换文件选项与新来源不能混用。"""
+            return subprocess.run(["./full", "import", "--project", project, "--root", str(root),
+                                   "--source", "both", *args], capture_output=True, text=True, timeout=10)
+
+        preview = json.loads(cli().stdout)
+        digest = preview["preview"]
+        checks["init_preview"] = (preview["markdown"] == preview["codex"] == 1 and not brain.pending()["items"]
+                                  and note not in str(preview) and original not in str(preview))
+        checks["init_exclusive"] = cli("--file", str(doc)).returncode == 2
+        checks["init_source_bound"] = rejected(lambda: initialize(brain, "markdown", digest))
+        checks["init_readonly"] = rejected(lambda: initialize(ro, "both", digest))
+        doc.write_text("文档在确认前变化。")
+        stale = cli("--confirm", digest)
+        checks["init_changed"] = (stale.returncode == 66 and "PreviewChanged" in stale.stderr
+                                  and not brain.pending()["items"])
+        doc.write_text(original)
+
+        # 第二条索引失败时，第一条正文和索引也必须回滚。
+        index = retrieval.index_revision
+
+        def fail_second(conn, row, encode):
+            """先真实索引文档，在第二条原句上注入异常。"""
+            if row["kind"] != "document":
+                raise ValueError("fixture")
+            index(conn, row, encode)
+
+        with patch("kb.retrieval.index_revision", side_effect=fail_second):
+            failed = rejected(lambda: initialize(brain, "both", digest))
+        with ro.db() as conn:
+            indexed = conn.execute("SELECT 1 FROM search_chunk WHERE project=%s", (project,)).fetchone()
+        checks["init_rollback"] = failed and not brain.pending()["items"] and not indexed
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            writes = list(pool.map(lambda _: initialize(brain, "both", digest)["stored"], range(2)))
+        rows = brain.pending()["items"]
+        checks["init_dedup"] = sorted(writes) == [0, 2] and len(rows) == 2 and not brain.capture(note)
+        checks["init_repeat"] = json.loads(cli("--confirm", digest).stdout)["stored"] == 0
+        checks["init_candidate"] = all(row["status"] == "candidate" for row in rows)
+        record = brain.read(next(row["id"] for row in rows if row["source"] == "file"))
+        checks["init_evidence"] = record["verification"]["status"] == "match" and record["body"] == original
+        checks["init_search"] = (brain.search("离线回放", category="document")["hits"][0]["id"] == record["id"]
+                                 and brain.search("发送回执", category="candidate")["hits"][0]["title"] == note)
+        for text in ("只允许手动回放。", original):
+            doc.write_text(text)
+            initialize(brain, "markdown", initialize(ro, "markdown")["preview"])
+        checks["init_revisions"] = [row["version"] for row in brain.history(record["topic"])] == [3, 2, 1]
 
 
 def run(root):
@@ -144,6 +209,7 @@ def run(root):
     checks["mismatch"] = b.search("消息队列")["degraded"] == "reindex_required"
     stats["rebuild"] = b.reindex()
     checks["backfill"] = b.search("消息队列", mode="hybrid")["degraded"] is None and b.read(ref["id"])["status"]=="confirmed"
+    check_init(root / "first-run", checks)
     print(json.dumps(dict(ok=all(checks.values()),checks=checks,stats=stats)))
     return all(checks.values())
 

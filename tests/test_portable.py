@@ -68,6 +68,17 @@ class PortableTests(unittest.TestCase):
         self.assertEqual(items[0]["source"]["proof"]["excerpt_sha256"], "b" * 64)
         self.assertEqual(items[1]["source"]["proof"]["line"], 8)
 
+    def test_local_initialization(self):
+        """历史会话的本地定位不外发，带绝对路径的自动导入原文跳过并计数。"""
+        self.rows[0]["evidence"]["origin"] = "markdown"
+        self.rows[0]["body"] = "部署用例 /example/private/data"
+        self.rows[1]["evidence"].update(origin="codex", file_id="local-only", event_line=123)
+        result = export_file(self.brain, self.file)
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["skipped_restricted"], 1)
+        self.assertNotIn("local-only", self.file.read_text())
+        self.assertNotIn("/example/private", self.file.read_text())
+
     def test_repeat_export(self):
         """跨版本再次导出不会把原始依据改成中转实例内的新编号。"""
         export_file(self.brain, self.file)

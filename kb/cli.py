@@ -6,21 +6,28 @@ import sys
 from pathlib import Path
 
 from .api import Brain
+from .initialize import initialize, PreviewChanged
 from . import database, portable, scope, client
 
 
 def main():
     """固定项目与目录，写入不可由 MCP 请求触发，参数从 JSON 读入。"""
-    parser = argparse.ArgumentParser(description="工程记忆控制台（JSON 输入输出）")
+    parser = argparse.ArgumentParser(description="工程记忆控制台（JSON 输入输出）", allow_abbrev=False)
     parser.add_argument("action", choices=("register", "remember", "capture", "review", "read",
                                           "history", "search", "reindex", "audit", "ingest",
                                           "catalog", "import", "export", "pending"))
     parser.add_argument("catalog_path", nargs="?", type=Path)
     parser.add_argument("--file", type=Path)
+    parser.add_argument("--source", choices=("markdown", "codex", "both"), help="import 初始化本地知识，默认仅预览")
+    parser.add_argument("--confirm", help="传入同一来源的预览摘要后才写入待审记录")
     parser.add_argument("--after", type=int, default=0)
     parser.add_argument("--project", default=os.getenv("KB_PROJECT"))
     parser.add_argument("--root", default=os.getenv("KB_ROOT"), type=Path)
     args = parser.parse_args()
+    if args.source and (args.action != "import" or args.file is not None or args.after):
+        parser.error("请单独使用 import --source，不可与交换文件或分页参数混用")
+    if args.confirm is not None and not args.source:
+        parser.error("--confirm 仅用于 import --source")
     if args.action == "catalog":
         if not args.catalog_path or not args.catalog_path.is_absolute():
             parser.error("需要项目登记文件的绝对路径")
@@ -34,9 +41,13 @@ def main():
         parser.error("需要项目标识和绝对根目录")
     action = args.action
     readonly = action in ("read", "history", "search", "audit", "export", "pending")
+    if args.source:
+        readonly = args.confirm is None
     brain = Brain(args.project, args.root, readonly=readonly, register=action == "register")
     if action == "register":
         result = {"project": brain.project}
+    elif args.source:
+        result = initialize(brain, args.source, args.confirm)
     elif action in ("import","export"):
         if not args.file or not args.file.is_absolute():
             parser.error("需要 --file 指定绝对路径")
@@ -86,6 +97,10 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except PreviewChanged:
+        print(json.dumps({"error": "PreviewChanged", "message": "来源或预览摘要已变化，请重新预览"},
+                         ensure_ascii=False), file=sys.stderr)
+        sys.exit(66)
     except Exception as error:
         print(json.dumps({"error": type(error).__name__, "message": "未完成，请检查输入、证据与项目登记"}), file=sys.stderr)
         sys.exit(1)

@@ -21,6 +21,7 @@ namespace KnowledgeBrain
         private bool busy;
         private bool draftMoved;
         private Revision detail;
+        private string previewDigest;
 
         // 与命令行 JSON 使用相同字段名。搜索返回的是命中片段，read 才返回指定修订的正文页。
         private sealed class ServiceInfo
@@ -34,6 +35,19 @@ namespace KnowledgeBrain
             public string mode { get; set; }
             public string degraded { get; set; }
             public Revision[] hits { get; set; }
+        }
+
+        private sealed class ImportSummary
+        {
+            public string project { get; set; }
+            public string source { get; set; }
+            public int markdown { get; set; }
+            public int codex { get; set; }
+            public int duplicates { get; set; }
+            public int skipped { get; set; }
+            public int stored { get; set; }
+            public string preview { get; set; }
+            public string[] examples { get; set; }
         }
 
         private sealed class Revision
@@ -73,12 +87,16 @@ namespace KnowledgeBrain
         {
             window = view;
             results = Find<ListBox>("ResultsList");
-            foreach (var tab in new[] { "SearchTab", "WriteTab", "ServiceTab" })
+            foreach (var tab in new[] { "SearchTab", "InitTab", "WriteTab", "ServiceTab" })
                 Find<RadioButton>(tab).Checked += Navigate;
             Find<Button>("OpenService").Click += delegate { Find<RadioButton>("ServiceTab").IsChecked = true; };
+            Find<Button>("OpenInit").Click += delegate { Find<RadioButton>("InitTab").IsChecked = true; };
+            Find<CheckBox>("UseMarkdown").Click += delegate { ResetPreview(); };
+            Find<CheckBox>("UseCodex").Click += delegate { ResetPreview(); };
             Find<Button>("OpenWrite").Click += delegate { Find<RadioButton>("WriteTab").IsChecked = true; };
 
-            foreach (var name in new[] { "Install", "Start", "Status", "Stop", "Register", "Search", "Remember", "Next", "Prev" })
+            foreach (var name in new[] { "Install", "Start", "Status", "Stop", "Register", "Preview", "Apply",
+                                         "Search", "Remember", "Next", "Prev" })
             {
                 var button = Find<Button>(name + "Button");
                 button.Click += async delegate { await RunAsync((string)button.Tag); };
@@ -112,7 +130,7 @@ namespace KnowledgeBrain
         /// <summary>只切换本地视图，保留同一项目下正在编辑的内容和搜索结果。</summary>
         private void Navigate(object sender, RoutedEventArgs args)
         {
-            foreach (var page in new[] { "Search", "Write", "Service" })
+            foreach (var page in new[] { "Search", "Init", "Write", "Service" })
                 Find<FrameworkElement>(page + "Page").Visibility =
                     Find<RadioButton>(page + "Tab").IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -120,6 +138,7 @@ namespace KnowledgeBrain
         /// <summary>更换目标时清掉旧项目的查询和正文。草稿不丢弃，保存前要求核对新目标。</summary>
         private void ScopeChanged(object sender, TextChangedEventArgs args)
         {
+            ResetPreview();
             var name = ((TextBox)sender).Name;
             if (name == "DistroBox" || name == "InstallDirBox")
                 SetService("服务未检查", "Muted", null);
@@ -210,14 +229,19 @@ namespace KnowledgeBrain
                         var info = json.Deserialize<ServiceInfo>(await Request(action));
                         SetService(info.ready ? "服务就绪" : "服务未就绪", info.ready ? "Good" : "Warn", info.counts);
                         if (info.ready && results.Items.Count == 0)
-                            ResetSearch("在当前项目中查找", "第一次使用请先登记项目，然后记录知识或搜索已有决策。");
+                            ResetSearch("在当前项目中查找", "第一次使用请先登记项目，再从本地资料初始化知识。");
                         Feedback(info.ready ? "服务已就绪。新项目请先在左侧登记。" : "服务尚未就绪，请稍后再检查状态。");
                         break;
                     case "register":
                         Feedback("正在登记项目目录…");
                         var registration = json.Deserialize<Revision>(await Request(action));
-                        ResetSearch("项目已登记", "可以搜索已有记录，或写下这个项目的第一条知识。");
-                        Feedback("已登记项目 " + registration.project + "，未导入目录中的文件。", "Good");
+                        ResetPreview();
+                        ResetSearch("项目已登记", "可从项目文档和 Codex 历史初始化知识，也可以手动记录。");
+                        Feedback("已登记项目 " + registration.project + "，可点击“初始化本地知识”预览。", "Good");
+                        break;
+                    case "preview":
+                    case "apply":
+                        await InitializeAsync(action == "apply");
                         break;
                     case "remember":
                         await RememberAsync(target);
@@ -249,6 +273,53 @@ namespace KnowledgeBrain
                 Find<Grid>("WorkArea").IsEnabled = true;
                 busy = false;
             }
+        }
+
+        /// <summary>目标或来源一旦变化，旧摘要立即失效，必须重新预览。</summary>
+        private void ResetPreview()
+        {
+            previewDigest = null;
+            Find<Button>("ApplyButton").IsEnabled = false;
+            Find<Button>("PreviewButton").IsEnabled = Find<CheckBox>("UseMarkdown").IsChecked == true ||
+                                                     Find<CheckBox>("UseCodex").IsChecked == true;
+            Find<TextBlock>("InitSummary").Text = "预览不会写入知识库";
+            Find<TextBlock>("InitDetails").Text = "只在本机检查所选来源。确认前请核对项目和目录。";
+        }
+
+        /// <summary>向当前 WSL 引擎提交来源和一次预览摘要，核对返回目标后展示数量和文档路径。</summary>
+        private async Task InitializeAsync(bool apply)
+        {
+            bool markdown = Find<CheckBox>("UseMarkdown").IsChecked == true;
+            bool codex = Find<CheckBox>("UseCodex").IsChecked == true;
+            if ((!markdown && !codex) || (apply && String.IsNullOrEmpty(previewDigest))) return;
+            string source = markdown ? (codex ? "both" : "markdown") : "codex";
+            string input = source + (apply ? " " + previewDigest : "") + "\n";
+            ResetPreview();
+            Feedback(apply ? "正在核对来源并建立本地索引…" : "正在检查所选来源，尚未写入…");
+            string result = await Bridge.RunAsync(Value("DistroBox"), Value("InstallDirBox"), "init",
+                                                  Value("ProjectBox"), Value("RootBox"), input);
+            var data = json.Deserialize<ImportSummary>(result);
+            if (data.project != Value("ProjectBox") || data.source != source)
+                throw new InvalidOperationException("返回的项目或来源不匹配，请重新预览。");
+            if (apply)
+            {
+                ResetSearch("已导入 " + data.stored + " 条待审知识", "输入项目中的关键词，核对搜索结果和来源。");
+                Find<RadioButton>("SearchTab").IsChecked = true;
+                Feedback("已写入 " + data.stored + " 条，跳过 " + data.duplicates + " 条重复记录。", "Good");
+                return;
+            }
+            int total = data.markdown + data.codex;
+            Find<TextBlock>("InitSummary").Text = "预计新增 " + total + " 条    ·    文档 " + data.markdown +
+                                                 " 份    ·    用户原句 " + data.codex + " 条";
+            string details = "重复 " + data.duplicates + " 条，跳过 " + data.skipped + " 个文件或目录。";
+            if (data.examples != null && data.examples.Length > 0)
+                details += "\n文档示例    " + String.Join("、", data.examples);
+            if (total == 0)
+                details += "\n请检查所选目录和资料来源，或确认资料是否已全部导入。";
+            Find<TextBlock>("InitDetails").Text = details;
+            previewDigest = data.preview;
+            Find<Button>("ApplyButton").IsEnabled = total > 0 && !String.IsNullOrEmpty(previewDigest);
+            Feedback("预览完成，尚未写入。");
         }
 
         /// <summary>手动记录不带文件证据。写入成功后才清空草稿，失败时保留正文方便修改。</summary>
@@ -363,6 +434,14 @@ namespace KnowledgeBrain
 
             var path = Find<TextBlock>("EvidencePath");
             var source = detail.evidence;
+            if (source.ContainsKey("origin") && (string)source["origin"] == "codex")
+            {
+                path.Visibility = Visibility.Visible;
+                path.Text = "Codex 会话 " + source["file_id"] + "   ·   事件行 " + source["event_line"] +
+                            "   ·   发言第 " + source["line"] + " 行";
+                path.ToolTip = path.Text;
+                return;
+            }
             path.Visibility = source.ContainsKey("path") ? Visibility.Visible : Visibility.Collapsed;
             if (path.Visibility == Visibility.Visible)
             {

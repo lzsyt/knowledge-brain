@@ -128,9 +128,11 @@ def export_file(brain, path):
                 FROM memory_revision WHERE project=%s ORDER BY id
             """, (project,))
             for row in rows:
-                # 自动投影中可能包含本机绝对路径。整条排除并报告数量，禁止截断或改写正文。
+                # 自动投影和本地初始化记录可能包含本机路径。整条排除并报告，禁止改写正文。
                 # 原生手工记录及其他校验失败仍按原规则拒绝整个导出。
-                if row["evidence"].get("snapshot") and any(_ABSOLUTE.search(row[k]) for k in _FIELDS):
+                source = row["evidence"]
+                automatic = source.get("snapshot") or source.get("origin") in ("markdown", "codex")
+                if automatic and any(_ABSOLUTE.search(row[k]) for k in _FIELDS):
                     skipped += 1
                     continue
                 payload.extend(_line(_record(row, project)))
