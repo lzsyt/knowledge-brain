@@ -94,7 +94,7 @@ def run():
             rpc(None, "initialized", {})
             status = rpc(2, "mcpServerStatus/list", {"serverName":"brain", "detail":"full"})
             tools = sorted(next(t["tools"] for t in status["data"] if t["name"] == "brain"))
-            assert tools == ["history","read","search"], tools
+            assert tools == ["chat_read", "chat_search", "history", "read", "search"], tools
             info = rpc(3, "thread/start", {"ephemeral": True, "cwd": str(root), "sandbox":"read-only"})
             thread = info["thread"]["id"]
             def invoke(idx, name, args):
@@ -106,6 +106,11 @@ def run():
             assert obj["hits"][0]["id"] == rid and obj["hits"][0]["status"] == "confirmed"
             reply = invoke(5, "read", {"id": rid})
             assert json.loads(reply["content"][0]["text"])["body"] == row["body"]
+            # 新项目未启用夜间索引，真实客户端也不能把工程知识当作聊天取回。
+            chats = invoke(6, "chat_search", {"query": "消息队列"})
+            assert json.loads(chats["content"][0]["text"])["hits"] == []
+            missing = invoke(7, "chat_read", {"reference": "chat:user:" + "0" * 64})
+            assert json.loads(missing["content"][0]["text"])["status"] == "UNAVAILABLE"
             print(json.dumps({"client": version, "tools": tools,
                               "encoder":obj.get("encoder", obj.get("model")), "found":True, "read":True,
                               "offline":True, "login":False, "model_turns":0}))

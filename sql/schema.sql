@@ -93,4 +93,25 @@ CREATE TABLE IF NOT EXISTS auto_turn (
 CREATE INDEX IF NOT EXISTS auto_turn_session ON auto_turn(session_hash, id);
 -- 旧队列及逐条审核期间的发言始终待审，切回智能模式不会放宽历史采集条件。
 ALTER TABLE auto_turn ADD COLUMN IF NOT EXISTS smart boolean NOT NULL DEFAULT false;
+
+-- 本地用户逐个登记根启用。只记录启用时间及已处理的零点边界，未启用时不扫描会话。
+CREATE TABLE IF NOT EXISTS chat_source (
+    root text NOT NULL REFERENCES project_root,
+    sessions_dir text NOT NULL,
+    since_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    through_at timestamptz
+);
+-- 聊天独立于正式知识。仅保存词项、不可直接还原的文件标识和校验信息，不存问答正文。
+CREATE TABLE IF NOT EXISTS chat_message (
+    root text NOT NULL REFERENCES project_root,
+    file_key text NOT NULL,
+    session_hash text NOT NULL,
+    turn_pos bigint NOT NULL,
+    role text NOT NULL,
+    spoken_at timestamptz NOT NULL,
+    digest text NOT NULL,
+    lex tsvector NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chat_lookup ON chat_message(root,digest);
+CREATE INDEX IF NOT EXISTS chat_terms ON chat_message USING gin(lex);
 COMMIT;

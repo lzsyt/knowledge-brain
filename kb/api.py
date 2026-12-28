@@ -357,14 +357,16 @@ class Brain:
                 actual, degraded = "keyword", "reindex_required"
             trace = dict(fusion='none', fusion_fallback=None)
             try:
-                count = max(8, limit) if refine else limit
+                # 追溯历史时多取几条，避免同一主题的反复修订占满候选。
+                retrospective = include_history and category in ("workflow", "candidate") and mode == "auto"
+                count = 20 if retrospective else (max(8, limit) if refine else limit)
                 rows = retrieval.search(conn, self.project, query, count, include_history, encode, actual,
                                         category, trace=trace, recallable_only=recallable_only)
             except retrieval.EncodingError:
                 if actual != "hybrid":
                     raise
                 actual, degraded = "keyword", "inference_failed"
-                rows = retrieval.search(conn, self.project, query, limit, include_history, None, actual, category,
+                rows = retrieval.search(conn, self.project, query, count, include_history, None, actual, category,
                                         recallable_only=recallable_only)
             if mode == "auto" and actual == "hybrid":
                 reason = retrieval.rerank_reason(query, rows)
@@ -394,6 +396,13 @@ class Brain:
                         degraded = "reranker_off"
                 except Exception:
                     degraded = "reranker_unavailable"
+            if retrospective:
+                # 每个主题先展示最相关的一条，再用同主题的其他版本补足剩余名额。
+                seen, primary, rest = set(), [], []
+                for item in rows:
+                    (rest if item["topic"] in seen else primary).append(item)
+                    seen.add(item["topic"])
+                rows = primary + rest
             rows = rows[:limit]
             return {**trace, "mode": actual, "category": category, "rank_reason": reason,
                     "encoder": model if actual != "keyword" else None,

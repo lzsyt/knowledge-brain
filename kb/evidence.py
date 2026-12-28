@@ -58,6 +58,10 @@ def _parts(path, *, allow_archive=False):
     return parts
 
 
+class FileChangedError(ValueError):
+    """文件读取中发生变化，增量索引需保留上次进度以便重试。"""
+
+
 @contextmanager
 def open_regular(root, parts):
     """逐级打开已校验的路径，拒绝链接、设备、管道以及读取期间发生变化的文件。"""
@@ -84,7 +88,7 @@ def open_regular(root, parts):
         yield src
         after = os.fstat(src.fileno())
         if before.st_ctime_ns != after.st_ctime_ns or before.st_size != after.st_size:
-            raise ValueError("文件正在变化，请稍后重试")
+            raise FileChangedError("文件正在变化，请稍后重试")
 
 
 def _read(root, parts):

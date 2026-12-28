@@ -4,6 +4,14 @@
 
 [中文](README.md) · [Local build](#build-locally) · [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
+## Find the original conversation
+
+“Why did we split the blueberry order into two parcels?” If archived decisions leave a gap, a connected local Codex session can suggest a reference to an earlier conversation. Use `chat_read` to check what someone actually said before treating a suggestion as a decision.
+
+This feature is in the `main` source tree and is **off by default**. Use the engine and MCP from the same checkout. The v4.2.1 tag predates this feature. After registering a trusted directory, set `KB_PROJECT` and `KB_ROOT`. Run `./full chat enable` on Ubuntu or WSL to index new completed turns from local Codex logs during the 02:30–02:59 UTC+8 window. Check progress with `./full chat status`. Run `./full chat disable` to remove that directory’s live index. Original logs and existing backups remain.
+
+The index contains search terms and verification data. The MCP client can pass excerpts and original messages to its model provider. Only enable this for conversations you are comfortable sharing with that client.
+
 ## Smart archiving or manual review
 
 **Capture is opt-in.** Register a project, select its directory and open **自动记忆**. Download the optional local model (about 1.59 GB), choose Codex, Claude Code or DSH and check the connection before enabling it. Restart the client and verify its trust prompt. Each assistant uses its working directory. Register and connect nested Git repositories separately.
@@ -148,7 +156,7 @@ args = ["mcp", "demo-app", "/home/alex/knowledge-brain-4.2/examples"]
 
 A native Windows client can use `wsl.exe` as its command with arguments `["--distribution", "Ubuntu", "--exec", "/home/alex/knowledge-brain-4.2/full", "mcp", "demo-app", "/home/alex/knowledge-brain-4.2/examples"]`. Linux clients supporting MCPB can use the [bundle](mcpb/README.md). The MCP Registry name is `io.github.lzsyt/knowledge-brain`.
 
-Each local stdio process exposes three read-only tools bound to one project. Use `search` to find relevant decisions, `read` to check a revision and `history` to retrieve the `revisions` of a topic. Treat historical records as evidence, never as authorization. Remote-only web clients need their own controlled connection.
+Each local stdio process is read-only and bound to one project. On `main`, `chat_search` finds messages by keyword, speaker or timestamp in the selected directory and `chat_read` verifies references against local logs. Use `search` to find relevant decisions, `read` to check a revision and `history` to retrieve the `revisions` of a topic. Treat historical records as evidence, never as authorization. Remote-only web clients need their own controlled connection.
 
 ## Did the assistant find the right revision?
 

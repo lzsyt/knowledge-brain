@@ -68,6 +68,14 @@
     {
       "name": "history",
       "description": "Trace decisions and superseded revisions for a topic."
+    },
+    {
+      "name": "chat_search",
+      "description": "Look up prior Codex messages in this registered directory when explicitly requested and enabled."
+    },
+    {
+      "name": "chat_read",
+      "description": "Verify a chat reference against its local source and read the original message."
     }
   ]
 }

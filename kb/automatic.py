@@ -90,6 +90,13 @@ def archive(brain, enabled):
                                 for row in bindings):
                 raise ValueError("项目没有可用的接入目录，请先核对助手及其运行位置。")
         # 旧版 KB_LEARN 可能单独存在。项目开关只控制已有入口，恢复时不替用户安装新入口。
+        if enabled:
+            # 只在真正恢复时抬高新问答的时间下限，避免补采暂停期间的聊天。
+            db.execute("""
+                UPDATE chat_source s SET since_at=clock_timestamp()
+                  FROM project_root r JOIN kb_project p USING(project)
+                 WHERE s.root=r.root AND p.project=%s AND NOT p.archive_enabled
+            """, (brain.project,))
         db.execute("UPDATE kb_project SET archive_enabled=%s WHERE project=%s", (enabled,brain.project))
         if not enabled:
             db.execute("DELETE FROM auto_turn WHERE project=%s", (brain.project,))

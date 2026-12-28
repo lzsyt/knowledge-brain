@@ -1,4 +1,4 @@
-"""主实例后台任务。只检查已保存的文件引用，不扫描工作区、不读取会话目录。"""
+"""主实例后台任务。检查已保存的文件引用，仅在夜间处理用户单独启用的会话索引。"""
 from datetime import date, datetime, timezone
 import json
 from pathlib import Path
@@ -87,8 +87,15 @@ def run(stop):
     """每五分钟复核，备份和扫描独立重试，错误不影响读服务。"""
     if database.PROFILE != "main":
         return
+    from .chat_index import nightly
     saved = None
     while not stop.is_set():
+        try:
+            result = nightly(datetime.now(timezone.utc))
+            if result and (result["messages"] or result["failed_roots"]):
+                _record(chat_index=result)
+        except Exception:
+            _record(chat_index="error")
         try:
             _record(proof_scan=scan())
         except Exception:

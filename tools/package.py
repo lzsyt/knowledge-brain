@@ -19,6 +19,7 @@ full README.md requirements-bge.lock requirements-llamaindex.lock examples/deliv
 kb/__init__.py kb/api.py kb/cli.py kb/client.py kb/database.py kb/evidence.py kb/hook.py
 kb/learn.py kb/llama_fusion.py kb/maintenance.py kb/mcp.py kb/model.py kb/portable.py kb/retrieval.py
 kb/scope.py kb/service.py kb/initialize.py
+kb/chat_log.py kb/chat_index.py kb/chat_search.py tests/test_chat.py tests/chat.py
 kb/automatic.py kb/event.py kb/conversation.py kb/connect.py kb/summarize.py
 tools/get-summary-model.sh tools/dsh.mjs tests/test_connect.py tests/test_summarize.py tests/automatic.py
 tests/__init__.py tests/acceptance.py tests/client.py tests/compare.py tests/demo.py

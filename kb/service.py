@@ -54,7 +54,7 @@ def dispatch(op, data):
     if op == "event":
         from .conversation import receive
         return receive(data)
-    if op not in ("search", "read", "history", "recall", "learn"):
+    if op not in ("search", "read", "history", "recall", "learn", "chat_search", "chat_read"):
         raise ValueError
     # 本地套接字也接受自动提示请求，明确拒绝的输入不应进入数据库或模型。
     if op == "recall" and hook.declined(data["prompt"]):
@@ -74,6 +74,10 @@ def dispatch(op, data):
             return {"stored":len(writer.capture(data["prompt"], cwd=data["cwd"]))}
         return _recall(brain, data["prompt"])
     args = data["arguments"]
+    if op in ("chat_search", "chat_read"):
+        from . import chat_search
+        method = chat_search.search if op == "chat_search" else chat_search.read
+        return method(brain, **args)
     if op == "search":
         return brain.search(**args)
     if op == "history":

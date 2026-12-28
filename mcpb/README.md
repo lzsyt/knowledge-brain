@@ -14,7 +14,7 @@ Connect an MCPB client to a running [Knowledge Brain Full 4.2.1](../README.en.md
 | `project_id` | `demo-app` | ID already registered in Full. |
 | `project_root` | `/home/alex/src/demo` | Existing directory registered with this ID. |
 
-The client launches the equivalent of `./full mcp demo-app /home/alex/src/demo`. Check that it lists `search`, `read` and `history`. Run a search for a known topic to verify the project binding. Configure a separate connection for each project.
+The client launches the equivalent of `./full mcp demo-app /home/alex/src/demo`. Check that it lists `search`, `read` and `history`. Builds from `main` also expose `chat_search` and `chat_read` for opt-in local Codex history. Use a matching checkout for both the bundle and the engine. Run a search for a known topic to verify the project binding. Configure a separate connection for each project.
 
 The launcher checks the installed entry files against the bundled digests and uses the existing main instance. Choose an installation you trust, including its Python environment. It performs no downloads, installation or project registration. Your MCP client receives the returned project data and may share it with its model provider. Only connect a client you trust with that project.
 
