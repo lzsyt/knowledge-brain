@@ -1,11 +1,11 @@
 # Knowledge Brain MCP bundle
 
-Connect an MCPB client to a running [Knowledge Brain Full 4.2.1](../README.en.md) installation. Use Ubuntu 24.04 x86_64 with Python 3.12. Under WSL, run the client and Full inside the same Linux distribution as the same non-root user.
+Connect an MCPB client to a running [Knowledge Brain Full 4.2.4](../README.en.md) installation. Use Ubuntu 24.04 x86_64 with Python 3.12. Under WSL, run the client and Full inside the same Linux distribution as the same non-root user.
 
 ## Connect a project
 
 1. Install Full separately. In its installation directory, run `./full status` and confirm that the main instance is ready. Register the project in Full before connecting.
-2. Install `knowledge-brain-4.2.1.mcpb` built from the same source as your engine in a client that supports local Python MCP bundles.
+2. Install [`knowledge-brain-4.2.4.mcpb`](https://github.com/lzsyt/knowledge-brain/releases/download/v4.2.4/knowledge-brain-4.2.4.mcpb) in a client that supports local Python MCP bundles.
 3. Set the three required values in that client. Use real absolute Linux directories without symlinks.
 
 | Setting | Example | Meaning |
@@ -14,7 +14,7 @@ Connect an MCPB client to a running [Knowledge Brain Full 4.2.1](../README.en.md
 | `project_id` | `demo-app` | ID already registered in Full. |
 | `project_root` | `/home/alex/src/demo` | Existing directory registered with this ID. |
 
-The client launches the equivalent of `./full mcp demo-app /home/alex/src/demo`. Check that it lists `search`, `read` and `history`. Builds from `main` also expose `chat_search` and `chat_read` for opt-in local Codex history. Use a matching checkout for both the bundle and the engine. Run a search for a known topic to verify the project binding. Configure a separate connection for each project.
+The client launches the equivalent of `./full mcp demo-app /home/alex/src/demo`. Check that it lists `search`, `read`, `history`, `chat_search` and `chat_read`. The last two tools use the optional local Codex index. Enable it per registered directory with `./full chat enable` in Ubuntu or WSL. Update the bundle and engine together when upgrading. Run a search for a known topic to verify the project binding. Configure a separate connection for each project.
 
 The launcher checks the installed entry files against the bundled digests and uses the existing main instance. Choose an installation you trust, including its Python environment. It performs no downloads, installation or project registration. Your MCP client receives the returned project data and may share it with its model provider. Only connect a client you trust with that project.
 

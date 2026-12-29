@@ -1,16 +1,16 @@
-# 知识大脑 · Knowledge Brain
+# 知识大脑 · Knowledge Brain VFull 4.2.4
 
 **换个会话，不必从头讲项目背景。** 知识大脑把项目里的技术决策、变更理由和文件依据留在本地，供 Codex 和其他 MCP 客户端查阅。
 
-[English](README.en.md) · [本地构建 4.2.1](#本地构建) · [MCP 官方目录](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [操作手册](docs/guide.zh-CN.md) · [MCP 接入](#接入-mcp) · [致谢与第三方许可](#致谢与第三方许可)
+[English](README.en.md) · [下载 v4.2.4](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.4) · [本地构建](#本地构建) · [MCP 官方目录](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [操作手册](docs/guide.zh-CN.md) · [MCP 接入](#接入-mcp) · [致谢与第三方许可](#致谢与第三方许可)
 
 ## 换了会话，还能找到当时的原话吗？
 
 比如你问“上次讨论蓝莓订单时，为什么要分箱发货？”助手会先找项目里已经归档的决定。如果资料不足，已接入的本机 Codex 可以给出另一段会话的引用。用 `chat_read` 核对原话，就能区分当时讨论过的建议和最终采纳的做法。
 
-这是 `main` 源码新增的功能，**默认关闭，按项目目录单独开启**。只索引开启后的新问答。请先阅读[夜间索引和隐私说明](docs/guide.zh-CN.md#codex-夜间索引与原话核对)，使用同一份源码运行引擎与 MCP。旧版 v4.2.1 不包含这项功能。
+**4.2.4 新增 Codex 夜间索引，默认关闭。** 在 Ubuntu 或 WSL 中登记项目并设置 `KB_PROJECT` 和 `KB_ROOT` 后，可在引擎目录运行 `./full chat enable`，只索引该目录启用后的新问答。用 `./full chat status` 查看进度。详见[夜间索引和隐私说明](docs/guide.zh-CN.md#codex-夜间索引与原话核对)。
 
-## 4.2.1 · 智能归档与逐条审核
+## 智能归档与逐条审核
 
 **默认不接入助手。** 在 [Windows 桌面端](windows/README.md)登记项目，选择目录，打开「自动记忆」。单独下载本地模型（约 1.59 GB），选择 Codex、Claude Code 或 DSH 及实际运行位置，检查状态后启用。重启助手，按提示核对并信任入口。日常聊天按工作目录匹配项目，独立 Git 子仓库需单独登记和接入。
 
@@ -23,7 +23,7 @@
 
 在 Ubuntu 24.04 x86_64 或 WSL2 Ubuntu 中操作。命令在**知识大脑安装目录**运行，`KB_ROOT` 指向**你平时用 Codex 开发的项目**。引擎会在本机创建和管理 PostgreSQL，资料保存在安装目录的 `local/main`。无需手动建库或配置数据库账号。
 
-**1. 安装并启动引擎。** 4.2.1 为本地构建版。已有 4.1.x 或 4.2.0 请先[备份并升级](docs/guide.zh-CN.md#升级已有安装)，Windows 需同时更新 WSL 引擎和桌面程序。首次使用请[安装 Ubuntu 引擎](#ubuntu)或[编译桌面端](windows/README.md#从源码编译)。也可在已取得的 4.2.1 源码根目录直接启动。
+**1. 安装并启动引擎。** 首次使用请[下载 v4.2.4](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.4)，按 [Ubuntu](#ubuntu) 或 [Windows](windows/README.md) 说明安装。已有 4.1.x、4.2.0 或 4.2.1 请先[备份并升级](docs/guide.zh-CN.md#升级已有安装)。Windows 需同时更新 WSL 引擎和桌面程序。使用 MCPB 时请同步更新连接包。以下命令在解包后的引擎目录或同版源码根目录运行。
 
 ```bash
 chmod 700 . &&
@@ -74,13 +74,11 @@ printf '%s\n' '{"query":"消息队列"}' | ./full search
 
 ## 本地构建
 
-4.2.1 请在同版源码根目录执行以下命令，生成 Ubuntu 引擎包和校验文件。可选只读 MCPB 使用 `python3 -B tools/build_mcpb.py --output-dir dist --server-json dist/server.json` 构建。Windows x64 需要 .NET Framework 4.8 和 WSL2 Ubuntu，详见[桌面编译说明](windows/README.md#从源码编译)。
+在 v4.2.4 源码根目录执行以下命令，生成 Ubuntu 引擎包和校验文件。可选只读 MCPB 使用 `python3 -B tools/build_mcpb.py --output-dir dist --server-json dist/server.json` 构建。Windows x64 需要 .NET Framework 4.8 和 WSL2 Ubuntu，详见[桌面编译说明](windows/README.md#从源码编译)。
 
 ```bash
 python3 -B tools/package.py "$PWD/dist"
 ```
-
-[已发布的历史版 4.2.0](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.0) 沿用逐条审核流程。
 
 ## 跑一遍决策回溯演示
 
@@ -88,12 +86,12 @@ python3 -B tools/package.py "$PWD/dist"
 
 ### Ubuntu
 
-在本地构建生成的 `dist` 目录执行。请选择全新的 Linux 文件系统目录，路径不含空格，建议在 75 字节内。
+在存放 Ubuntu 压缩包和同名 `.sha256` 校验文件的目录执行。请选择全新的 Linux 文件系统目录，路径不含空格，建议在 75 字节内。
 
 ```bash
-sha256sum -c knowledge-brain-4.2.1-ubuntu-x86_64.tar.gz.sha256 &&
+sha256sum -c knowledge-brain-4.2.4-ubuntu-x86_64.tar.gz.sha256 &&
 mkdir -m 700 "$HOME/knowledge-brain-4.2" &&
-tar -xzf knowledge-brain-4.2.1-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.2" &&
+tar -xzf knowledge-brain-4.2.4-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.2" &&
 cd "$HOME/knowledge-brain-4.2" &&
 ./full setup &&
 ./full demo
@@ -106,13 +104,13 @@ cd "$HOME/knowledge-brain-4.2" &&
 ![Windows 桌面版在合成项目中查阅投递决策](docs/windows.png)
 
 1. 用 `wsl -l -v` 确认已有 WSL2 Ubuntu 24.04，并按 [Microsoft 的说明](https://learn.microsoft.com/zh-cn/windows/wsl/systemd)启用 systemd。Ubuntu 内需满足前文的安装条件。
-2. 双击同版构建生成的  `KnowledgeBrain.exe`，打开「本地服务」。填写发行版名称，如 `Ubuntu` 或 `Ubuntu-24.04`。首次安装选择新目录，点「安装引擎」，完成后点「启动」。如果已有同版引擎，直接填写原目录并启动。
+2. 解压 Windows x64 ZIP，双击 `KnowledgeBrain.exe`，打开「本地服务」。填写发行版名称，如 `Ubuntu` 或 `Ubuntu-24.04`。首次安装选择新目录，点「安装引擎」，完成后点「启动」。如果已有同版引擎，直接填写原目录并启动。
 3. 初次体验可沿用 `demo-app` 和 `@example`，点击「登记项目」。其中 `@example` 指当前引擎的 `examples` 目录。也可改用已有的 WSL 路径，例如 `/mnt/c/src/my-project`。
 4. 在「记录知识」写下决定和理由，再切到「搜索知识」验证。关闭窗口后，正在运行的引擎可以继续服务 MCP。需要停机时回到「本地服务」点「停止」。
 
 桌面界面使用中文。知识审阅、导入导出、备份和完整回归可在相同目录下通过 Ubuntu 命令行完成。[Windows 构建与故障排查](windows/README.md)
 
-使用 v4.2.1 桌面端和配套引擎时，可以在左侧登记自己的 WSL 项目目录，打开「初始化本地知识」，选择普通文档、项目归档或 Codex 历史。点击「预览导入范围」，核对后点「确认导入」。默认只选普通文档。[桌面使用说明](windows/README.md)
+使用 v4.2.4 桌面端和配套引擎时，可以在左侧登记自己的 WSL 项目目录，打开「初始化本地知识」，选择普通文档、项目归档或 Codex 历史。点击「预览导入范围」，核对后点「确认导入」。默认只选普通文档。[桌面使用说明](windows/README.md)
 
 ## 把第一条知识交给助手
 

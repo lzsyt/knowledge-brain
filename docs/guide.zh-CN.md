@@ -1,28 +1,28 @@
-# VFull 4.2.1 操作手册
+# VFull 4.2.4 操作手册
 
 [返回首页](../README.md) · [English](../README.en.md)
 
 ## 安装边界
 
-4.2.1 使用[本地构建](../README.md#本地构建)。安装和登记项目不会自动连接助手。升级沿用原库的项目、知识、审核结果和索引。4.0 数据目录不能直接使用，请先在独立目录验证单项目交换。
+[下载 4.2.4 安装包和校验文件](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.4)，也可以[本地构建](../README.md#本地构建)。安装和登记项目不会自动连接助手。升级沿用原库的项目、知识、审核结果和索引。4.0 数据目录不能直接使用，请先在独立目录验证单项目交换。
 
 ## 升级已有安装
 
-从 4.1.x 或 4.2.0 升级时，在原引擎目录中操作。Windows 用户请在原 WSL 发行版中执行。暂停客户端写入，在旧引擎运行时执行 `./full backup`，确认返回的 `verified` 为 `true` 并将备份另存到安全位置。停机会中断连接，请选好时间。
+从 4.1.x、4.2.0 或 4.2.1 升级时，在原引擎目录中操作。Windows 用户请在原 WSL 发行版中执行。暂停客户端写入，在旧引擎运行时执行 `./full backup`，确认返回的 `verified` 为 `true` 并将备份另存到安全位置。停机会中断连接，请选好时间。
 
-- Git 安装请先运行 `./full stop`，再更新到本地 4.2.1 源码，执行 `./full setup && ./full start && ./full status`。不要向克隆目录解压安装包。
-- 以下命令仅适用于**未自行改动的 4.1.x 或 4.2.0 安装包**，包括通过桌面程序安装的引擎。将 `packages` 改为存放同版 Ubuntu 包及其 `.sha256` 文件的实际目录。解包会替换程序文件，保留 `local/` 和项目登记。
+- Git 安装请先运行 `./full stop`，再更新到 v4.2.4 标签对应的源码，执行 `./full setup && ./full start && ./full status`。不要向克隆目录解压安装包。
+- 以下命令仅适用于**未自行改动的 4.1.x、4.2.0 或 4.2.1 安装包**，包括通过桌面程序安装的引擎。将 `packages` 改为存放同版 Ubuntu 包及其 `.sha256` 文件的实际目录。解包会替换程序文件，保留 `local/` 和项目登记。
 
 ```bash
 packages="$HOME/Downloads"
-pkg=knowledge-brain-4.2.1-ubuntu-x86_64.tar.gz
+pkg=knowledge-brain-4.2.4-ubuntu-x86_64.tar.gz
 (cd "$packages" && sha256sum -c "$pkg.sha256") &&
 ./full stop &&
 tar -xzf "$packages/$pkg" --no-same-owner -C . &&
 ./full setup && ./full start && ./full status
 ```
 
-确认服务就绪后，核对项目、知识数量及归档方式。Windows 用户请用同版 `KnowledgeBrain.exe` 连接原发行版和目录。仅更换 EXE 不会更新 WSL 引擎。**已有助手接入的项目也默认采用智能归档。** 若需逐条审核，请在恢复聊天前切换方式。升级前已有的待审项和排队消息不会自动转为已归档记录。
+确认服务就绪后，核对项目、知识数量及归档方式。Windows 用户请用同版 `KnowledgeBrain.exe` 连接原发行版和目录。仅更换 EXE 不会更新 WSL 引擎。使用 MCPB 的客户端请更换为 4.2.4 连接包。**Codex 夜间索引默认关闭**，升级后可按目录开启。恢复聊天前请核对智能归档或逐条审核设置。升级前已有的待审项和排队消息不会自动转为已归档记录。
 
 ## 先跑一次演示
 
@@ -68,7 +68,7 @@ export KB_ROOT=/absolute/path/to/your/repo
 
 Windows 用户可直接按[桌面说明](../windows/README.md)操作。左侧下拉菜单仅选择正在管理的项目和目录。总数统计本项目待审、智能归档和已确认的修订，拒绝、被替代和已退役的记录不计入。多个目录共用一个项目的知识，按总项目统计一次。聊天时引擎用客户端报告的实际工作目录匹配最深登记根。遇到未登记的独立 Git 子仓库（含 .git 文件形式的工作树）、目录链接、归属不明或该根没有接入当前客户端时，均不采集、不提示。要使用子仓库，请单独登记并接入该目录。管理界面的选择不会改变这个判断。
 
-以下命令在已启动的 4.2.1 引擎目录执行。先按上节设置并登记 `KB_PROJECT` 和 `KB_ROOT`。每次启用只针对当前根、客户端与平台，其他根或助手需分别接入。示例会改动当前 Linux 用户的 Codex 配置，请先核对目录和隐私范围。
+以下命令在已启动的 4.2.4 引擎目录执行。先按上节设置并登记 `KB_PROJECT` 和 `KB_ROOT`。每次启用只针对当前根、客户端与平台，其他根或助手需分别接入。示例会改动当前 Linux 用户的 Codex 配置，请先核对目录和隐私范围。
 
 ```bash
 printf '%s\n' '{"action":"projects"}' | ./full auto
@@ -129,7 +129,7 @@ printf '%s\n' '{"action":"disable","client":"codex","target":"wsl"}' | ./full au
 
 ## Codex 夜间索引与原话核对
 
-此功能随 `main` 源码提供，默认关闭。使用同一份源码启动引擎和 `./full mcp`，旧版连接包会校验文件版本。先在 Ubuntu 或 WSL 里按上文登记项目并设置 `KB_PROJECT` 和 `KB_ROOT`。每个登记目录单独选择是否启用。
+4.2.4 新增的夜间索引默认关闭。请使用同版引擎和 MCP，连接包会核对引擎文件。先在 Ubuntu 或 WSL 里按上文登记项目并设置 `KB_PROJECT` 和 `KB_ROOT`。每个登记目录单独选择是否启用。
 
 ```bash
 ./full chat enable
@@ -259,7 +259,7 @@ printf '%s\n' '{"query":"投递失败如何补发","category":"candidate","mode"
 
 ## 独立接入 MCP
 
-宿主启动 `/absolute/path/to/brain/full mcp demo-app /absolute/path/to/your/repo`，通过标准输入输出传递 JSON-RPC。工程知识使用 `search`、`read` 和 `history`。`main` 源码还提供只读的 `chat_search` 和 `chat_read`。工具参数不能切换项目或目录。以下为可选的独立客户端示例，安装程序不会修改任何现有客户端。
+宿主启动 `/absolute/path/to/brain/full mcp demo-app /absolute/path/to/your/repo`，通过标准输入输出传递 JSON-RPC。工程知识使用 `search`、`read` 和 `history`。4.2.4 还提供只读的 `chat_search` 和 `chat_read`。工具参数不能切换项目或目录。以下为可选的独立客户端示例，安装程序不会修改任何现有客户端。
 
 ```toml
 [mcp_servers.knowledge_brain_full]

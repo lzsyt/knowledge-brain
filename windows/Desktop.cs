@@ -502,7 +502,7 @@ namespace KnowledgeBrain
             if (!ready)
             {
                 title.Text = "项目归档方式";
-                hint.Text = entry == null ? "请在左侧登记项目，或点「刷新」选择已登记项目。" : "请升级到 4.2.1 引擎后刷新项目。";
+                hint.Text = entry == null ? "请在左侧登记项目，或点「刷新」选择已登记项目。" : "请升级到 4.2.4 引擎后刷新项目。";
                 return;
             }
             bool smart = entry.mode == "smart";

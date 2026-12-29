@@ -1,6 +1,6 @@
-# Knowledge Brain for Windows · VFull 4.2.1
+# Knowledge Brain for Windows · VFull 4.2.4
 
-Windows x64 界面使用 .NET Framework 4.8 和 WPF，通过 `wsl.exe` 连接 WSL2 Ubuntu 24.04 x86_64 中的引擎与数据库。请使用与引擎同一版本的 `KnowledgeBrain.exe`，也可以[从源码编译](#从源码编译)。
+Windows x64 界面使用 .NET Framework 4.8 和 WPF，通过 `wsl.exe` 连接 WSL2 Ubuntu 24.04 x86_64 中的引擎与数据库。[下载并解压 v4.2.4 的 Windows x64 ZIP](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.4)，使用与引擎同一版本的 `KnowledgeBrain.exe`，也可以[从源码编译](#从源码编译)。
 
 ## 安装与升级
 
@@ -8,7 +8,9 @@ Windows x64 界面使用 .NET Framework 4.8 和 WPF，通过 `wsl.exe` 连接 WS
 2. 打开 `KnowledgeBrain.exe` →「本地服务」，填写无空格的发行版名称和安装目录。首次安装使用普通用户的全新 Linux 路径，如 `~/knowledge-brain-4.2`，展开后不超过 75 字节，仅含英文字母、数字、点、下划线、短横线和斜杠。点「安装引擎」联网下载依赖与检索模型。
 3. 点「启动」和「检查状态」。关闭窗口会清空表单，服务继续运行。停止服务会影响同一实例的所有助手，WSL 关闭后需重新启动服务。
 
-**从 4.1.x 或 4.2.0 升级**时，先暂停写入，在原 WSL 目录运行 `./full backup`，确认 `verified` 为 `true` 并另存备份。按同版 Ubuntu 引擎包内 `docs/guide.zh-CN.md` 的升级说明更新原目录中的引擎，再用新版 EXE 连接原发行版和目录，核对项目、归档方式及知识数量。仅更换 EXE 不会升级引擎。「安装引擎」只用于新目录或重试同版安装。
+**从 4.1.x、4.2.0 或 4.2.1 升级**时，先暂停写入，在原 WSL 目录运行 `./full backup`，确认 `verified` 为 `true` 并另存备份。按同版 Ubuntu 引擎包内 `docs/guide.zh-CN.md` 的升级说明更新原目录中的引擎，再用新版 EXE 连接原发行版和目录，核对项目、归档方式及知识数量。仅更换 EXE 不会升级引擎。「安装引擎」只用于新目录或重试同版安装。
+
+4.2.4 的 [Codex 夜间索引](../docs/guide.zh-CN.md#codex-夜间索引与原话核对)默认关闭。在 WSL 引擎目录中设置已登记的 `KB_PROJECT` 和 `KB_ROOT`，运行 `./full chat enable` 按目录开启。使用 MCPB 时请同步更换 4.2.4 连接包。
 
 ## 管理项目
 
@@ -53,7 +55,7 @@ python3 -B tools/package.py "$PWD/dist"
 将 `dist` 和同一版本的 `windows` 目录复制到 Windows 本地，在两者的父目录用命令提示符运行以下命令。
 
 ```bat
-windows\build.cmd dist\knowledge-brain-4.2.1-ubuntu-x86_64.tar.gz
+windows\build.cmd dist\knowledge-brain-4.2.4-ubuntu-x86_64.tar.gz
 ```
 
 生成的 `windows\KnowledgeBrain.exe` 内嵌引擎包，不含模型权重和用户数据。程序未签名，请核对来源。

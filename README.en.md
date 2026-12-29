@@ -1,14 +1,14 @@
-# Knowledge Brain · VFull 4.2.1
+# Knowledge Brain · VFull 4.2.4
 
 **Pick up the next coding session where the last one left off.** Knowledge Brain keeps decisions, review notes and file references on your machine. Codex and other MCP clients can look them up across sessions.
 
-[中文](README.md) · [Local build](#build-locally) · [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[中文](README.md) · [Download v4.2.4](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.4) · [Build locally](#build-locally) · [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.lzsyt%2Fknowledge-brain) · [MCP bundle](mcpb/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Find the original conversation
 
 “Why did we split the blueberry order into two parcels?” If archived decisions leave a gap, a connected local Codex session can suggest a reference to an earlier conversation. Use `chat_read` to check what someone actually said before treating a suggestion as a decision.
 
-This feature is in the `main` source tree and is **off by default**. Use the engine and MCP from the same checkout. The v4.2.1 tag predates this feature. After registering a trusted directory, set `KB_PROJECT` and `KB_ROOT`. Run `./full chat enable` on Ubuntu or WSL to index new completed turns from local Codex logs during the 02:30–02:59 UTC+8 window. Check progress with `./full chat status`. Run `./full chat disable` to remove that directory’s live index. Original logs and existing backups remain.
+**New in 4.2.4, local Codex indexing is off by default.** Use the matching engine and MCP bundle. After registering a trusted directory, set `KB_PROJECT` and `KB_ROOT`. Run `./full chat enable` on Ubuntu or WSL to index new completed turns from local Codex logs during the 02:30–02:59 UTC+8 window. Check progress with `./full chat status`. Run `./full chat disable` to remove that directory’s live index. Original logs and existing backups remain.
 
 The index contains search terms and verification data. The MCP client can pass excerpts and original messages to its model provider. Only enable this for conversations you are comfortable sharing with that client.
 
@@ -36,7 +36,7 @@ To retire that record, run `printf '%s\n' '{"action":"retire","id":17,"reason":"
 
 On Ubuntu 24.04 x86_64 or Ubuntu in WSL2, run these commands in the **Knowledge Brain installation directory**. Set `KB_ROOT` to **your own project**, where you use Codex. The engine manages a private PostgreSQL instance and keeps its data under `local/main` in that directory. No separate database account is required.
 
-**1. Install and start the engine.** For 4.1.x or 4.2.0, [back up and upgrade first](#upgrade-an-existing-installation). For a fresh installation, [build locally](#build-locally) and install the [Ubuntu engine](#run-the-ubuntu-demo) or [Windows app](#windows-desktop). You can also start directly from a 4.2.1 source checkout.
+**1. Install and start the engine.** For 4.1.x, 4.2.0 or 4.2.1, [back up and upgrade first](#upgrade-an-existing-installation). For a fresh installation, [download v4.2.4](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.4) and install the [Ubuntu engine](#run-the-ubuntu-demo) or [Windows app](#windows-desktop). You can also start directly from a 4.2.4 source checkout.
 
 ```bash
 chmod 700 . &&
@@ -87,33 +87,33 @@ That gives you a concrete test before changing the code. **If the service goes o
 
 ## Build locally
 
-4.2.1 is a local build. In the 4.2.1 source directory run `python3 -B tools/package.py "$PWD/dist"` to generate the Ubuntu tarball and its checksum. See [Windows](windows/README.md) and [MCPB](mcpb/README.md) for additional build steps. The unsigned Windows x64 app requires .NET Framework 4.8 and WSL2 Ubuntu. The [previous 4.2.0 release](https://github.com/lzsyt/knowledge-brain/releases/tag/v4.2.0) uses manual review.
+In the v4.2.4 source directory run `python3 -B tools/package.py "$PWD/dist"` to generate the Ubuntu tarball and its checksum. See [Windows](windows/README.md) and [MCPB](mcpb/README.md) for additional build steps. The unsigned Windows x64 app requires .NET Framework 4.8 and WSL2 Ubuntu.
 
 ## Upgrade an existing installation
 
-For **4.1.x or 4.2.0**, pause writes, run `./full backup` while the old engine is running, check that `verified` is true and keep a separate safe copy. For a Git installation, stop the old engine, update the checkout to the 4.2.1 source and run setup and start as above.
+For **4.1.x, 4.2.0 or 4.2.1**, pause writes, run `./full backup` while the old engine is running, check that `verified` is true and keep a separate safe copy. For a Git installation, stop the old engine, update the checkout to the 4.2.4 source and run setup and start as above.
 
-For an **unmodified packaged installation only**, run the following in the original engine directory, inside the original WSL distribution on Windows. Set `packages` to the directory containing the locally built archive and checksum. This replaces program files and preserves `local/`. Keep 4.0 data separate.
+For an **unmodified packaged installation only**, run the following in the original engine directory, inside the original WSL distribution on Windows. Set `packages` to the directory containing the Ubuntu archive and its matching checksum. This replaces program files and preserves `local/`. Keep 4.0 data separate.
 
 ```bash
 packages="$HOME/Downloads"
-pkg=knowledge-brain-4.2.1-ubuntu-x86_64.tar.gz
+pkg=knowledge-brain-4.2.4-ubuntu-x86_64.tar.gz
 (cd "$packages" && sha256sum -c "$pkg.sha256") &&
 ./full stop &&
 tar -xzf "$packages/$pkg" --no-same-owner -C . &&
 ./full setup && ./full start && ./full status
 ```
 
-Existing connections also default to smart archiving for new turns. Check your project counts and switch to manual review before resuming chats if required. On Windows, connect the matching EXE to the upgraded WSL directory. Replacing the EXE alone leaves the old engine in place.
+Check your project counts and review mode before resuming chats. The new Codex index stays off until you enable it per directory. If you use MCPB, install the 4.2.4 bundle alongside the updated engine. On Windows, connect the matching EXE to the upgraded WSL directory. Replacing the EXE alone leaves the old engine in place.
 
 ## Run the Ubuntu demo
 
-Use a regular user and a fresh directory on a Linux filesystem. Keep the absolute path within 75 bytes and use ASCII letters, digits, slashes, periods, hyphens and underscores. Run the following in the local `dist` directory.
+Use a regular user and a fresh directory on a Linux filesystem. Keep the absolute path within 75 bytes and use ASCII letters, digits, slashes, periods, hyphens and underscores. Run the following in the directory containing the Ubuntu archive and its checksum.
 
 ```bash
-sha256sum -c knowledge-brain-4.2.1-ubuntu-x86_64.tar.gz.sha256 &&
+sha256sum -c knowledge-brain-4.2.4-ubuntu-x86_64.tar.gz.sha256 &&
 mkdir -m 700 "$HOME/knowledge-brain-4.2" &&
-tar -xzf knowledge-brain-4.2.1-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.2" &&
+tar -xzf knowledge-brain-4.2.4-ubuntu-x86_64.tar.gz -C "$HOME/knowledge-brain-4.2" &&
 cd "$HOME/knowledge-brain-4.2" &&
 ./full setup &&
 ./full demo
@@ -125,11 +125,11 @@ Setup downloads public Python and database packages and about 405 MiB of tokeniz
 
 ![A real search over synthetic records in the Windows client](docs/windows.png)
 
-Run `wsl -l -v` to check the distribution name and WSL version. Follow [Microsoft’s guide to systemd](https://learn.microsoft.com/en-us/windows/wsl/systemd) if needed. Open `KnowledgeBrain.exe` and select **本地服务** (Local service). Enter your Ubuntu distribution name and an installation path. Use **安装引擎** (Install engine) for a fresh path, then **启动** (Start). To use an existing installation, enter its path and choose Start directly.
+Run `wsl -l -v` to check the distribution name and WSL version. Follow [Microsoft’s guide to systemd](https://learn.microsoft.com/en-us/windows/wsl/systemd) if needed. Extract the Windows ZIP, open `KnowledgeBrain.exe` and select **本地服务** (Local service). Enter your Ubuntu distribution name and an installation path. Use **安装引擎** (Install engine) for a fresh path, then **启动** (Start). To use an existing installation, enter its path and choose Start directly.
 
 Register a project using **登记项目**. The default `@example` means the engine’s `examples` directory. You can enter a Linux project root such as `/mnt/c/src/project`. Use **记录知识** to save a draft and **搜索知识** to search and inspect evidence. Advanced operations use the CLI in the same WSL directory. See the [Windows notes](windows/README.md).
 
-With the v4.2.1 desktop and engine, select **初始化本地知识** to choose regular Markdown, project archives or Codex history. Only regular Markdown is selected by default. Use **预览导入范围** to preview, then **确认导入** to import.
+With the v4.2.4 desktop and engine, select **初始化本地知识** to choose regular Markdown, project archives or Codex history. Only regular Markdown is selected by default. Use **预览导入范围** to preview, then **确认导入** to import.
 
 ## Record a decision and use it from MCP
 
@@ -156,7 +156,7 @@ args = ["mcp", "demo-app", "/home/alex/knowledge-brain-4.2/examples"]
 
 A native Windows client can use `wsl.exe` as its command with arguments `["--distribution", "Ubuntu", "--exec", "/home/alex/knowledge-brain-4.2/full", "mcp", "demo-app", "/home/alex/knowledge-brain-4.2/examples"]`. Linux clients supporting MCPB can use the [bundle](mcpb/README.md). The MCP Registry name is `io.github.lzsyt/knowledge-brain`.
 
-Each local stdio process is read-only and bound to one project. On `main`, `chat_search` finds messages by keyword, speaker or timestamp in the selected directory and `chat_read` verifies references against local logs. Use `search` to find relevant decisions, `read` to check a revision and `history` to retrieve the `revisions` of a topic. Treat historical records as evidence, never as authorization. Remote-only web clients need their own controlled connection.
+Each local stdio process is read-only and bound to one project. With the optional Codex index, `chat_search` finds messages by keyword, speaker or timestamp in the selected directory and `chat_read` verifies references against local logs. Use `search` to find relevant decisions, `read` to check a revision and `history` to retrieve the `revisions` of a topic. Treat historical records as evidence, never as authorization. Remote-only web clients need their own controlled connection.
 
 ## Did the assistant find the right revision?
 
